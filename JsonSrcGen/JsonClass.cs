@@ -39,6 +39,8 @@ namespace JsonSrcGen
             get;
         }
 
+        internal bool CanFormatMvcRoot { get; set; }
+
         public bool ReadOnly
         {
             get;

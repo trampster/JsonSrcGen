@@ -288,6 +288,12 @@ namespace JsonSrcGen
             }
 
             context.AddSource("JsonConverter", SourceText.From(classBuilder.ToString(), Encoding.UTF8));
+
+            if (AspNetCoreFormatterGenerator.IsAvailable(compilation))
+            {
+                var source = AspNetCoreFormatterGenerator.Generate(compilation, classes, listTypes, arrayTypes, dictionaryTypes, valueTypes);
+                context.AddSource("JsonSrcGenAspNetCore", SourceText.From(source, Encoding.UTF8));
+            }
         }
 
         void LogLine(string line)
@@ -517,7 +523,12 @@ namespace JsonSrcGen
                         jsonProperties.Add(new JsonProperty(jsonPropertyType, jsonPropertyName ?? codePropertyName, codePropertyName, hasOptionalAttribute));
                     }
 
-                    jsonClasses.Add(new JsonClass(jsonClassName, jsonClassNamespace, jsonProperties, ignoreNull, structRef, readOnly));
+                    jsonClasses.Add(new JsonClass(jsonClassName, jsonClassNamespace, jsonProperties, ignoreNull, structRef, readOnly)
+                    {
+                        CanFormatMvcRoot = !classSymbol.IsRefLikeType && !classSymbol.IsAbstract &&
+                            (struct1 || classSymbol.InstanceConstructors.Any(c => c.Parameters.Length == 0 &&
+                                compilation.IsSymbolAccessibleWithin(c, compilation.Assembly)))
+                    });
                 }
             }
             return jsonClasses;
@@ -635,7 +646,8 @@ namespace JsonSrcGen
                 typeSymbol.Name,
                 FullNamespace(typeSymbol),
                 isCustomType,
-                GetGenericArguments(typeSymbol, semanticModel), canBeNull, typeSymbol.IsReferenceType);
+                GetGenericArguments(typeSymbol, semanticModel), canBeNull, typeSymbol.IsReferenceType)
+                { IsRefLikeType = typeSymbol.IsRefLikeType };
         }
 
         string FullNamespace(ITypeSymbol symbol)
