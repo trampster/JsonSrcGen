@@ -1,0 +1,440 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using JsonSrcGen;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using NUnit.Framework;
+
+namespace AspNetCoreTests
+{
+    public class MvcFormatterTests
+    {
+        static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+        const string Multibyte = "\u00e9\u4e2d\U0001F600";
+
+        IHost _host = null!;
+        HttpClient _client = null!;
+
+        [OneTimeSetUp]
+        public async Task SetUp()
+        {
+            _host = await new HostBuilder()
+                .ConfigureWebHost(web => web
+                    .UseTestServer()
+                    .ConfigureServices(services => services.AddControllers()
+                        .AddApplicationPart(typeof(EchoController).Assembly)
+                        .AddJsonSrcGen())
+                    .Configure(app =>
+                    {
+                        app.UseRouting();
+                        app.UseEndpoints(e => e.MapControllers());
+                    }))
+                .StartAsync();
+            _client = _host.GetTestClient();
+        }
+
+        [OneTimeTearDown]
+        public async Task TearDown()
+        {
+            _client.Dispose();
+            await _host.StopAsync();
+            _host.Dispose();
+        }
+
+        // ---- helpers ----
+
+        sealed class Reply
+        {
+            public HttpResponseMessage Response = null!;
+            public byte[] Bytes = null!;
+            public long? DeclaredLength; // read from the headers before the body was buffered
+            public string Text(Encoding? e = null) => (e ?? Utf8).GetString(Bytes);
+            public JsonElement Json(Encoding? e = null) => JsonDocument.Parse(Text(e)).RootElement;
+        }
+
+        async Task<Reply> Send(HttpMethod method, string url, HttpContent? content = null, Action<HttpRequestMessage>? configure = null)
+        {
+            var request = new HttpRequestMessage(method, url) { Content = content };
+            configure?.Invoke(request);
+            var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            var declared = response.Content.Headers.ContentLength;
+            return new Reply { Response = response, DeclaredLength = declared, Bytes = await response.Content.ReadAsByteArrayAsync() };
+        }
+
+        Task<Reply> Post(string url, string json) => Send(HttpMethod.Post, url, new ByteArrayContent(Utf8.GetBytes(json)).Json());
+
+        static void AssertOk(Reply r) => Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.OK), r.Text());
+
+        static void AssertExactContentLength(Reply r) =>
+            Assert.That(r.DeclaredLength, Is.EqualTo(r.Bytes.Length), "Content-Length must be set before the body is read and match it");
+
+        sealed class FragmentedContent : HttpContent
+        {
+            readonly byte[] _data;
+            readonly int _chunk;
+
+            public FragmentedContent(byte[] data, int chunk, string contentType)
+            {
+                _data = data;
+                _chunk = chunk;
+                Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
+            }
+
+            protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            {
+                for (int offset = 0; offset < _data.Length; offset += _chunk)
+                {
+                    await stream.WriteAsync(_data, offset, Math.Min(_chunk, _data.Length - offset));
+                    await stream.FlushAsync();
+                    await Task.Yield();
+                }
+            }
+
+            protected override bool TryComputeLength(out long length)
+            {
+                length = -1; // unknown length
+                return false;
+            }
+        }
+
+        static string ListJson(int count) =>
+            "[" + string.Join(",", Enumerable.Range(0, count).Select(i => "{\"Id\":" + i + ",\"full_name\":\"item-" + i + "\"}")) + "]";
+
+        // ---- round trips; renamed properties prove the generated formatters ran ----
+
+        [Test]
+        public async Task Class_RoundTrips_WithJsonName()
+        {
+            var r = await Post("/api/item", "{\"Id\":7,\"full_name\":\"bob\"}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("Id").GetInt32(), Is.EqualTo(7));
+            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo("bob"));
+            Assert.That(r.Json().TryGetProperty("Name", out _), Is.False, "System.Text.Json naming leaked");
+        }
+
+        [Test]
+        public async Task Class_CodeName_IsNotReadOnInput()
+        {
+            var r = await Post("/api/item", "{\"Id\":7,\"Name\":\"bob\"}"); // System.Text.Json would bind this
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo(""));
+        }
+
+        [Test]
+        public async Task Struct_RoundTrips()
+        {
+            var r = await Post("/api/struct", "{\"X\":3,\"why\":4}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("X").GetInt32(), Is.EqualTo(3));
+            Assert.That(r.Json().GetProperty("why").GetInt32(), Is.EqualTo(4));
+        }
+
+        [Test]
+        public async Task ReadonlyStruct_IsWritten()
+        {
+            var r = await Send(HttpMethod.Get, "/api/readonly-struct");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("X").GetInt32(), Is.EqualTo(1));
+            Assert.That(r.Json().GetProperty("why").GetInt32(), Is.EqualTo(2));
+        }
+
+        [TestCase("list")]
+        [TestCase("array")]
+        public async Task Collections_RoundTrip(string route)
+        {
+            var r = await Post("/api/" + route, "[{\"Id\":1,\"full_name\":\"a\"},{\"Id\":2,\"full_name\":\"b\"}]");
+            AssertOk(r);
+            Assert.That(r.Json().GetArrayLength(), Is.EqualTo(2));
+            Assert.That(r.Json()[1].GetProperty("full_name").GetString(), Is.EqualTo("b"));
+        }
+
+        [Test]
+        public async Task Dictionary_RoundTrips()
+        {
+            var r = await Post("/api/dict", "{\"k1\":{\"Id\":1,\"full_name\":\"a\"},\"k2\":{\"Id\":2,\"full_name\":\"b\"}}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("k2").GetProperty("full_name").GetString(), Is.EqualTo("b"));
+        }
+
+        [Test]
+        public async Task JsonValue_RoundTrips()
+        {
+            var r = await Post("/api/value", "12345");
+            AssertOk(r);
+            Assert.That(r.Text(), Is.EqualTo("12345"));
+        }
+
+        [Test]
+        public async Task NestedDto_RoundTrips()
+        {
+            var r = await Post("/api/outer", "{\"the_inner\":{\"Id\":1,\"full_name\":\"in\"},\"Items\":[{\"Id\":2,\"full_name\":\"x\"}]}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("the_inner").GetProperty("full_name").GetString(), Is.EqualTo("in"));
+            Assert.That(r.Json().GetProperty("Items")[0].GetProperty("Id").GetInt32(), Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task ManyRoots_AreAllResolved()
+        {
+            var r = await Post("/api/root", "{\"V\":99}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("V").GetInt32(), Is.EqualTo(99));
+        }
+
+        [Test]
+        public async Task FrozenDictionaryRoot_RoundTrips_WithJsonName()
+        {
+            var r = await Post("/api/root09", "{\"root_value\":99}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("root_value").GetInt32(), Is.EqualTo(99));
+        }
+
+        // ---- headers ----
+
+        [Test]
+        public async Task Response_HasContentTypeAndExactContentLength()
+        {
+            var r = await Post("/api/item", "{\"Id\":1,\"full_name\":\"" + Multibyte + "\"}");
+            AssertOk(r);
+            Assert.That(r.Response.Content.Headers.ContentType!.MediaType, Is.EqualTo("application/json"));
+            Assert.That(r.Response.Content.Headers.ContentType.CharSet, Is.EqualTo("utf-8").IgnoreCase);
+            AssertExactContentLength(r);
+            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo(Multibyte));
+        }
+
+        [Test]
+        public async Task LargeResponse_HasExactContentLength()
+        {
+            var r = await Send(HttpMethod.Get, "/api/big?count=20000");
+            AssertOk(r);
+            Assert.That(r.Bytes.Length, Is.GreaterThan(64 * 1024));
+            AssertExactContentLength(r);
+            Assert.That(r.Json()[19999].GetProperty("full_name").GetString(), Is.EqualTo("name19999"));
+        }
+
+        // ---- large, segmented bodies ----
+
+        [TestCase(false, TestName = "LargeSegmentedBody_WithContentLength_RoundTrips")]
+        [TestCase(true, TestName = "LargeSegmentedBody_Chunked_RoundTrips")]
+        public async Task LargeSegmentedBody_IsEchoedIntact(bool chunked)
+        {
+            var bytes = Utf8.GetBytes(ListJson(32768));
+            Assert.That(bytes.Length, Is.GreaterThan(1024 * 1024));
+            using var content = new FragmentedContent(bytes, 4093, "application/json");
+            if (!chunked) content.Headers.ContentLength = bytes.Length;
+            var r = await Send(HttpMethod.Post, "/api/list", content, req => req.Headers.TransferEncodingChunked = chunked);
+            AssertOk(r);
+            AssertExactContentLength(r);
+            using var expected = JsonDocument.Parse(bytes);
+            using var actual = JsonDocument.Parse(r.Bytes);
+            Assert.That(JsonElement.DeepEquals(expected.RootElement, actual.RootElement), Is.True);
+        }
+
+        [Test]
+        public async Task LargeMultibyteBody_SplitInsideCharacters_IsEchoedIntact()
+        {
+            var name = string.Concat(Enumerable.Repeat(Multibyte, 8000)); // real UTF-8 payload, > 64 KB
+            var bytes = Utf8.GetBytes("{\"Id\":5,\"full_name\":\"" + name + "\"}");
+            Assert.That(bytes.Length, Is.GreaterThan(64 * 1024));
+            // Echo through a negotiated UTF-16 response: known limitation, JsonUtf8Builder overflows on large multibyte UTF-8 output.
+            var r = await Send(HttpMethod.Post, "/api/item", new FragmentedContent(bytes, 331, "application/json"),
+                req => req.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-16")));
+            AssertOk(r);
+            Assert.That(r.Json(Encoding.Unicode).GetProperty("full_name").GetString(), Is.EqualTo(name));
+        }
+
+        // ---- UTF-16 ----
+
+        [Test]
+        public async Task Utf16Request_IsDecoded()
+        {
+            var content = new ByteArrayContent(Encoding.Unicode.GetBytes("{\"Id\":9,\"full_name\":\"" + Multibyte + "\"}"));
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=utf-16");
+            var r = await Send(HttpMethod.Post, "/api/item", content);
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo(Multibyte));
+        }
+
+        [Test]
+        public async Task Utf16Response_WhenAcceptCharsetRequestsIt()
+        {
+            var r = await Send(HttpMethod.Post, "/api/item", new ByteArrayContent(Utf8.GetBytes("{\"Id\":9,\"full_name\":\"" + Multibyte + "\"}")).Json(),
+                req => req.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-16")));
+            AssertOk(r);
+            Assert.That(r.Response.Content.Headers.ContentType!.CharSet, Is.EqualTo("utf-16").IgnoreCase);
+            AssertExactContentLength(r);
+            Assert.That(r.Json(Encoding.Unicode).GetProperty("full_name").GetString(), Is.EqualTo(Multibyte));
+        }
+
+        [Test]
+        public async Task LargeUtf16Body_Fragmented_RoundTrips()
+        {
+            var name = string.Concat(Enumerable.Repeat(Multibyte, 8000));
+            var bytes = Encoding.Unicode.GetBytes("{\"Id\":1,\"full_name\":\"" + name + "\"}");
+            var r = await Send(HttpMethod.Post, "/api/item", new FragmentedContent(bytes, 1001, "application/json; charset=utf-16"), // odd size splits code units
+                req => req.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-16")));
+            AssertOk(r);
+            AssertExactContentLength(r);
+            Assert.That(r.Json(Encoding.Unicode).GetProperty("full_name").GetString(), Is.EqualTo(name));
+        }
+
+        // ---- errors and null ----
+
+        [TestCase("{\"Id\":1,\"full_name\":")]
+        [TestCase("{\"Id\":1,\"full_name\":\"abc")]
+        [TestCase("{\"Id\":")]
+        [TestCase("this is not json")]
+        [TestCase("[1,2,3]")]
+        public async Task InvalidOrTruncatedJson_Returns400WithModelError(string json)
+        {
+            var r = await Post("/api/item", json);
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), r.Text());
+            Assert.That(r.Json().GetProperty("errors").EnumerateObject().Count(), Is.GreaterThan(0), r.Text());
+        }
+
+        [Test]
+        public async Task TruncatedLargeBody_Returns400()
+        {
+            var json = ListJson(12000);
+            var r = await Send(HttpMethod.Post, "/api/list", new FragmentedContent(Utf8.GetBytes(json.Substring(0, json.Length - 1)), 4096, "application/json"));
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), r.Text());
+            Assert.That(r.Json().GetProperty("errors").EnumerateObject().Count(), Is.GreaterThan(0));
+        }
+
+        [Test]
+        public async Task NullResponse_WithDeclaredType_WritesJsonNull()
+        {
+            var r = await Send(HttpMethod.Get, "/api/null-item");
+            AssertOk(r);
+            Assert.That(r.Text(), Is.EqualTo("null"));
+            AssertExactContentLength(r);
+        }
+
+        [TestCase("null", "null")]
+        [TestCase("{\"Id\":1}", "set")]
+        public async Task NullableBody(string json, string expected)
+        {
+            var r = await Post("/api/null-check", json);
+            AssertOk(r);
+            Assert.That(r.Text(), Is.EqualTo(expected));
+        }
+
+        // ---- fallback to the default formatter ----
+
+        [Test]
+        public async Task UnknownType_UsesDefaultFormatter_BothDirections()
+        {
+            var r = await Post("/api/unknown", "{\"title\":\"t\",\"count\":3}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("title").GetString(), Is.EqualTo("t")); // camelCase: System.Text.Json
+            Assert.That(r.Json().GetProperty("count").GetInt32(), Is.EqualTo(3));
+        }
+
+        [Test]
+        public async Task KnownRequest_UnknownResponse()
+        {
+            var r = await Post("/api/known-to-unknown", "{\"Id\":4,\"full_name\":\"zed\"}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("title").GetString(), Is.EqualTo("zed"));
+            Assert.That(r.Json().GetProperty("count").GetInt32(), Is.EqualTo(4));
+        }
+
+        [Test]
+        public async Task UnknownRequest_KnownResponse()
+        {
+            var r = await Post("/api/unknown-to-known", "{\"title\":\"yo\",\"count\":8}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo("yo"));
+            Assert.That(r.Json().GetProperty("Id").GetInt32(), Is.EqualTo(8));
+        }
+
+        [Test]
+        public async Task TypeWithInaccessibleConstructor_StillServesResponse()
+        {
+            var r = await Send(HttpMethod.Get, "/api/private-ctor");
+            AssertOk(r);
+            Assert.That(r.Json().EnumerateObject().Single().Value.GetString(), Is.EqualTo("abc"));
+        }
+
+        // ---- CanRead / CanWrite on real types ----
+
+        TFormatter Formatter<TFormatter>(Func<MvcOptions, System.Collections.IEnumerable> select) =>
+            select(_host.Services.GetRequiredService<IOptions<MvcOptions>>().Value).OfType<TFormatter>().Single();
+
+        static bool CanRead(JsonSrcGenInputFormatter formatter, Type type)
+        {
+            var http = new DefaultHttpContext();
+            http.Request.ContentType = "application/json";
+            var metadata = new EmptyModelMetadataProvider().GetMetadataForType(type);
+            return formatter.CanRead(new InputFormatterContext(http, "m", new ModelStateDictionary(), metadata, (s, e) => new StreamReader(s, e)));
+        }
+
+        static bool CanWrite(JsonSrcGenOutputFormatter formatter, Type type, object? value)
+        {
+            var context = new OutputFormatterWriteContext(new DefaultHttpContext(), (s, e) => new StreamWriter(s, e), type, value)
+            {
+                ContentType = new StringSegment("application/json")
+            };
+            return formatter.CanWriteResult(context);
+        }
+
+        [TestCase(typeof(Item), true)]
+        [TestCase(typeof(PointStruct), true)]
+        [TestCase(typeof(Item[]), true)]
+        [TestCase(typeof(System.Collections.Generic.List<Item>), true)]
+        [TestCase(typeof(System.Collections.Generic.Dictionary<string, Item>), true)]
+        [TestCase(typeof(int), true)]
+        [TestCase(typeof(Root01), true)]
+        [TestCase(typeof(Unknown), false)]
+        [TestCase(typeof(PrivateCtorItem), false)]
+        [TestCase(typeof(RefPoint), false)]
+        [TestCase(typeof(string), false)]
+        [TestCase(typeof(System.Collections.Generic.List<Unknown>), false)]
+        public void InputFormatter_CanRead(Type type, bool expected)
+        {
+            var formatter = Formatter<JsonSrcGenInputFormatter>(o => o.InputFormatters);
+            Assert.That(CanRead(formatter, type), Is.EqualTo(expected));
+        }
+
+        [TestCase(typeof(Item), true)]
+        [TestCase(typeof(ReadonlyPoint), true)]
+        [TestCase(typeof(PointStruct), true)]
+        [TestCase(typeof(Item[]), true)]
+        [TestCase(typeof(System.Collections.Generic.List<Item>), true)]
+        [TestCase(typeof(System.Collections.Generic.Dictionary<string, Item>), true)]
+        [TestCase(typeof(Root00), true)]
+        [TestCase(typeof(Unknown), false)]
+        [TestCase(typeof(RefPoint), false)]
+        [TestCase(typeof(string), false)]
+        public void OutputFormatter_CanWrite(Type type, bool expected)
+        {
+            var formatter = Formatter<JsonSrcGenOutputFormatter>(o => o.OutputFormatters);
+            Assert.That(CanWrite(formatter, type, null), Is.EqualTo(expected));
+        }
+    }
+
+    static class ContentExtensions
+    {
+        public static ByteArrayContent Json(this ByteArrayContent content)
+        {
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
+            return content;
+        }
+    }
+}

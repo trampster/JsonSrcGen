@@ -1,0 +1,147 @@
+using System.Collections.Generic;
+using JsonSrcGen;
+using Microsoft.AspNetCore.Mvc;
+
+[assembly: JsonList(typeof(AspNetCoreTests.Item))]
+[assembly: JsonArray(typeof(AspNetCoreTests.Item))]
+[assembly: JsonDictionary(typeof(string), typeof(AspNetCoreTests.Item))]
+[assembly: JsonValue(typeof(int))]
+
+namespace AspNetCoreTests
+{
+    [Json]
+    public class Item
+    {
+        public int Id { get; set; }
+
+        [JsonName("full_name")]
+        public string Name { get; set; } = "";
+    }
+
+    [Json]
+    public class Outer
+    {
+        [JsonName("the_inner")]
+        public Item Inner { get; set; } = new Item();
+
+        public List<Item> Items { get; set; } = new List<Item>();
+    }
+
+    [Json]
+    public struct PointStruct
+    {
+        public int X { get; set; }
+
+        [JsonName("why")]
+        public int Y { get; set; }
+    }
+
+    // Ref structs cannot be MVC model types; the generator must tolerate them and the formatter must ignore them.
+    [Json]
+    public readonly ref struct RefPoint
+    {
+        public int X { get; }
+
+        public RefPoint(int x)
+        {
+            X = x;
+        }
+    }
+
+    [Json]
+    public readonly struct ReadonlyPoint
+    {
+        public int X { get; }
+
+        [JsonName("why")]
+        public int Y { get; }
+
+        public ReadonlyPoint(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
+    }
+
+    // Only a private constructor: formatter must not claim it for reading.
+    [Json]
+    public class PrivateCtorItem
+    {
+        PrivateCtorItem()
+        {
+        }
+
+        public static PrivateCtorItem Create(string value) => new PrivateCtorItem { Value = value };
+
+        [JsonName("val")]
+        public string Value { get; set; } = "";
+    }
+
+    // Not marked [Json]: must be handled by the default System.Text.Json formatter.
+    public class Unknown
+    {
+        public string Title { get; set; } = "";
+        public int Count { get; set; }
+    }
+
+
+    // Keep this project's MVC root count above 16 to exercise FrozenDictionary dispatch.
+    [Json] public class Root00 { public int V { get; set; } }
+    [Json] public class Root01 { public int V { get; set; } }
+    [Json] public class Root02 { public int V { get; set; } }
+    [Json] public class Root03 { public int V { get; set; } }
+    [Json] public class Root04 { public int V { get; set; } }
+    [Json] public class Root05 { public int V { get; set; } }
+    [Json] public class Root06 { public int V { get; set; } }
+    [Json] public class Root07 { public int V { get; set; } }
+    [Json] public class Root08 { public int V { get; set; } }
+
+    [Json]
+    public class Root09
+    {
+        [JsonName("root_value")]
+        public int V { get; set; }
+    }
+
+    [ApiController]
+    [Route("api")]
+    public class EchoController : ControllerBase
+    {
+        [HttpPost("root")] public Root01 EchoRoot(Root01 value) => value;
+        [HttpPost("root09")] public Root09 EchoRoot09(Root09 value) => value;
+        [HttpPost("item")] public Item EchoItem(Item value) => value;
+        [HttpPost("outer")] public Outer EchoOuter(Outer value) => value;
+        [HttpPost("struct")] public PointStruct EchoStruct(PointStruct value) => value;
+        [HttpPost("list")] public List<Item> EchoList(List<Item> value) => value;
+        [HttpPost("array")] public Item[] EchoArray(Item[] value) => value;
+        [HttpPost("dict")] public Dictionary<string, Item> EchoDict(Dictionary<string, Item> value) => value;
+        [HttpPost("value")] public int EchoValue([FromBody] int value) => value;
+        [HttpPost("unknown")] public Unknown EchoUnknown(Unknown value) => value;
+
+        [HttpPost("null-check")]
+        public ContentResult NullCheck(Item? value) => Content(value == null ? "null" : "set");
+
+        // Known type in, unknown type out and vice versa.
+        [HttpPost("known-to-unknown")]
+        public Unknown KnownToUnknown(Item value) => new Unknown { Title = value.Name, Count = value.Id };
+
+        [HttpPost("unknown-to-known")]
+        public Item UnknownToKnown(Unknown value) => new Item { Id = value.Count, Name = value.Title };
+
+        [HttpGet("readonly-struct")] public ReadonlyPoint GetReadonlyStruct() => new ReadonlyPoint(1, 2);
+
+        [HttpGet("null-item")]
+        public ObjectResult NullItem() => new ObjectResult(null) { DeclaredType = typeof(Item) };
+
+        [HttpGet("private-ctor")]
+        public PrivateCtorItem GetPrivateCtor() => PrivateCtorItem.Create("abc");
+
+        [HttpGet("big")]
+        public List<Item> Big(int count)
+        {
+            var list = new List<Item>();
+            for (int i = 0; i < count; i++) list.Add(new Item { Id = i, Name = "name" + i });
+            return list;
+        }
+    }
+}
