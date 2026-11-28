@@ -44,3 +44,17 @@ Raw BDN reports: `results/regression/run{1..4}-{baseline|pr50}-*-report-github.m
 - Timing, clean pair R3 (baseline) vs R4 (pr50): ratios 0.96–1.05 (all rows within ±2% except Deserialize JsonSrcGenString N=1 0.961, N=1000 1.054 and JsonSrcGenByte N=1000 0.978). Pair 1 (noisy) ranges 0.74–1.13. Averaged over both pairs the ratios range 0.84–1.08.
 - Only Deserialize JsonSrcGenString (N=100: 1.011/1.128; N=1000: 1.054/1.108) is >1 in both pairs, by 1–5% in the clean pair (~5.6 µs at N=1000, ~2.5× the reported error of ~2.2 µs). The sibling Deserialize JsonSrcGenByte N=1000 goes the other way (0.978) and the generated code and allocations are identical, so this is most plausibly noise/binary-layout/JIT effect, but a ~5% slowdown on that one row cannot be fully excluded from this data; a rerun of just DeserializationBenchmark.JsonSrcGenString on a quiet machine would settle it.
 - Overall: no regression is demonstrated for the generated converter (identical source, identical allocations); timing differences are within observed run-to-run noise except the single borderline row above.
+
+## Follow-up: targeted rerun of the borderline row (DeserializationBenchmark.JsonSrcGenString)
+
+Same binaries, same worktree, `--job medium --runtimes net10.0`, interleaved baseline/pr50 three times (17:37 to 17:55 ET). No foreign BenchmarkDotNet processes ran during any of the six runs.
+
+| N | run 1 base / pr50 | run 2 base / pr50 | run 3 base / pr50 | ratio per pair | mean ratio | Allocated |
+|---|---|---|---|---|---|---|
+| 1 | 96.72 / 97.96 ns | 100.8 / 100.5 ns | 100.0 / 100.1 ns | 1.013, 0.997, 1.001 | **1.004** | 104 B = 104 B |
+| 100 | 9,720 / 9,609 ns | 9,790 / 9,734 ns | 10,031 / 9,826 ns | 0.989, 0.994, 0.980 | **0.988** | 9,144 B = 9,144 B |
+| 1000 | 106,208 / 105,759 ns | 109,103 / 103,994 ns | 105,590 / 113,004 ns (± 4,243) | 0.996, 0.953, 1.070 | **1.006** | 92,048 B = 92,048 B |
+
+The pr50 build is faster in 2 of 3 pairs at N=1000 and in 3 of 3 pairs at N=100. The single slower pair (run 3, N=1000) has the largest error in the set. The earlier +5.4% was noise.
+
+**Final conclusion: no regression.** The generated serializer source is byte-identical, allocations are identical, and on a quiet machine every timing ratio is 1.00 within run-to-run noise.
