@@ -13,52 +13,54 @@ namespace JsonSrcGen
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.Formatters.TextOutputFormatter") != null &&
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.HttpRequest")?.GetMembers("BodyReader").OfType<IPropertySymbol>().Any() == true;
 
-        enum RootKind { Class, Struct, ReadOnlyStruct, Value }
+        const string Collections = "global::System.Collections.Generic.";
+        enum RootKind { Class, Struct, Sequence, Dictionary, Scalar }
+
+        sealed class Root
+        {
+            internal Root(string type, RootKind kind) { Type = type; Kind = kind; }
+            internal readonly string Type;
+            internal readonly RootKind Kind;
+            internal string ReadType;
+            internal bool Readable = true;
+            internal bool NullableAlias;
+        }
 
         internal static string Generate(Compilation compilation, IEnumerable<JsonClass> classes,
             IEnumerable<JsonType> lists, IEnumerable<JsonType> arrays, IEnumerable<(JsonType, JsonType)> dictionaries,
             IEnumerable<JsonType> values)
         {
-            var roots = new List<(string Type, RootKind Kind, string ReadType)>();
-            foreach (var c in classes.Where(c => c.CanFormatMvcRoot))
-                roots.Add(("global::" + c.FullName, !c.StructRef ? RootKind.Class : c.ReadOnly ? RootKind.ReadOnlyStruct : RootKind.Struct, null));
-            foreach (var t in lists)
-                roots.Add(($"List<global::{t.FullName}>", RootKind.Value, $"List<global::{t.FullNameWithNullableAnnotation}>"));
-            foreach (var t in arrays)
-                roots.Add(($"global::{t.FullName}[]", RootKind.Value, $"global::{t.FullNameWithNullableAnnotation}[]"));
-            foreach (var (k, v) in dictionaries)
-                roots.Add(($"Dictionary<global::{k.FullName}, global::{v.FullName}>", RootKind.Value, null));
-            foreach (var t in values.Where(t => !t.IsRefLikeType))
-                roots.Add(("global::" + t.FullName, RootKind.Value, null));
+            var models = classes.ToDictionary(c => c.FullName);
+            var cyclic = FindCyclicModels(models);
+            bool ContainsCycle(JsonType type) => ReferencesAny(type, cyclic);
 
-            // Readonly structs only have a ToJson overload. Keep readable indices contiguous.
-            roots = roots.OrderBy(r => r.Kind == RootKind.ReadOnlyStruct).ToList();
+            var roots = new List<Root>();
+            foreach (var c in models.Values.Where(c => c.CanFormatMvcRoot && !cyclic.Contains(c.FullName)))
+                roots.Add(new Root("global::" + c.FullName, c.StructRef ? RootKind.Struct : RootKind.Class)
+                { Readable = c.CanReadMvcRoot, NullableAlias = c.StructRef });
+            foreach (var t in lists.Where(t => !ContainsCycle(t)))
+                roots.Add(new Root($"{Collections}List<global::{t.FullName}>", RootKind.Sequence)
+                { ReadType = $"{Collections}List<global::{t.FullNameWithNullableAnnotation}>" });
+            foreach (var t in arrays.Where(t => !ContainsCycle(t)))
+                roots.Add(new Root($"global::{t.FullName}[]", RootKind.Sequence)
+                { ReadType = $"global::{t.FullNameWithNullableAnnotation}[]" });
+            foreach (var (k, v) in dictionaries.Where(d => !ContainsCycle(d.Item1) && !ContainsCycle(d.Item2)))
+                roots.Add(new Root($"{Collections}Dictionary<global::{k.FullName}, global::{v.FullName}>", RootKind.Dictionary));
+            foreach (var t in values.Where(t => !t.IsRefLikeType && !models.ContainsKey(t.FullName) && !ContainsCycle(t)))
+                roots.Add(new Root("global::" + t.FullName, RootKind.Scalar) { NullableAlias = !t.CanBeNull });
+
+            // Keep readable indices contiguous so CanReadType needs no second lookup.
+            roots = roots.OrderBy(r => !r.Readable).ToList();
             var read = new StringBuilder();
             var write = new StringBuilder();
             for (int i = 0; i < roots.Count; i++)
             {
-                var (type, kind, readType) = roots[i];
-                if (kind != RootKind.ReadOnlyStruct)
-                {
-                    read.AppendLine($"                case {i}:");
-                    read.AppendLine("                {");
-                    if (kind == RootKind.Value)
-                        read.AppendLine($"                    return Converter.FromJson(default({readType ?? type}), json);");
-                    else
-                    {
-                        if (kind == RootKind.Class)
-                            read.AppendLine("                    if (IsNull(json)) return null;");
-                        read.AppendLine($"                    var value = {(kind == RootKind.Class ? $"new {type}()" : $"default({type})")};");
-                        read.AppendLine($"                    EnsureEnd(Converter.FromJson({(kind == RootKind.Struct ? "ref " : "")}value, json));");
-                        read.AppendLine("                    return value;");
-                    }
-                    read.AppendLine("                }");
-                }
-
+                var root = roots[i];
+                if (root.Readable) AppendReadCase(read, root, i);
                 write.AppendLine($"                case {i}:");
                 write.AppendLine("                {");
-                write.AppendLine($"                    var value = ({type})obj;");
-                string arg = kind == RootKind.Struct || kind == RootKind.ReadOnlyStruct ? "ref value" : "value";
+                write.AppendLine($"                    var value = ({root.Type})obj;");
+                string arg = root.Kind == RootKind.Struct ? "ref value" : "value";
                 write.AppendLine($"                    if (utf8) Write(response, Converter.ToJsonUtf8({arg}));");
                 write.AppendLine($"                    else Write(response, Converter.ToJson({arg}), encoding);");
                 write.AppendLine("                    return;");
@@ -67,38 +69,138 @@ namespace JsonSrcGen
 
             using var reader = new StreamReader(typeof(JsonGenerator).Assembly.GetManifestResourceStream("JsonSrcGen.AspNetCoreFormatters"));
             return reader.ReadToEnd()
-                .Replace("/*TypeIndex*/", EmitTypeIndex(compilation, roots.Select(r => r.Type).ToArray()))
-                .Replace("/*ReadableCount*/", roots.Count(r => r.Kind != RootKind.ReadOnlyStruct).ToString())
+                .Replace("/*TypeIndex*/", EmitTypeIndex(compilation, roots))
+                .Replace("/*ReadableCount*/", roots.Count(r => r.Readable).ToString())
                 .Replace("/*ReadCases*/", read.ToString())
                 .Replace("/*WriteCases*/", write.ToString());
         }
 
-        static string EmitTypeIndex(Compilation compilation, string[] types)
+        // Visits every type in a finite type tree (the type and its nested generic/array arguments) without recursion.
+        static IEnumerable<JsonType> Flatten(JsonType root)
         {
-            // Measured crossover: if-chain beats FrozenDictionary up to ~16 types and ties at ~32; see Benchmarks.AspNetCore/README.md
-            const int LinearSearchThreshold = 16;
-            var code = new StringBuilder();
-            if (types.Length <= LinearSearchThreshold)
+            var stack = new Stack<JsonType>();
+            stack.Push(root);
+            while (stack.Count > 0)
             {
-                code.AppendLine("        internal static int GetTypeIndex(Type? type)");
+                var type = stack.Pop();
+                yield return type;
+                foreach (var argument in type.GenericArguments) stack.Push(argument);
+            }
+        }
+
+        static bool ReferencesAny(JsonType type, HashSet<string> models) => Flatten(type).Any(t => models.Contains(t.FullName));
+
+        // Returns the models that lie on, or can reach, a reference cycle, in linear time.
+        // Reverse topological pruning (Kahn): repeatedly remove models with no remaining model dependencies
+        // and decrement their dependents. Whatever is left cannot be fully ordered, i.e. it reaches a cycle.
+        static HashSet<string> FindCyclicModels(Dictionary<string, JsonClass> models)
+        {
+            var remaining = new Dictionary<string, int>();                // unresolved dependency edges per model
+            var dependents = new Dictionary<string, List<string>>();     // reverse edges: who references this model
+            foreach (var name in models.Keys) dependents[name] = new List<string>();
+            foreach (var model in models.Values)
+            {
+                int count = 0;
+                foreach (var property in model.Properties)
+                    foreach (var type in Flatten(property.Type))
+                        if (models.ContainsKey(type.FullName))
+                        {
+                            count++; // Duplicate edges are counted on both sides, so they cancel out below.
+                            dependents[type.FullName].Add(model.FullName);
+                        }
+                remaining[model.FullName] = count;
+            }
+
+            var leaves = new Queue<string>(remaining.Where(p => p.Value == 0).Select(p => p.Key));
+            while (leaves.Count > 0)
+                foreach (var dependent in dependents[leaves.Dequeue()])
+                    if (--remaining[dependent] == 0) leaves.Enqueue(dependent);
+
+            return new HashSet<string>(remaining.Where(p => p.Value > 0).Select(p => p.Key));
+        }
+
+        static void AppendReadCase(StringBuilder read, Root root, int index)
+        {
+            void Line(string code) => read.AppendLine("                    " + code);
+            read.AppendLine($"                case {index}:");
+            read.AppendLine("                {");
+            if (root.Kind == RootKind.Class || root.Kind == RootKind.Struct)
+            {
+                bool isClass = root.Kind == RootKind.Class;
+                Line(isClass ? "if (IsNull(json)) return null;" : $"if (modelType == typeof({root.Type}?) && IsNull(json)) return null;");
+                Line($"var value = {(isClass ? $"new {root.Type}()" : $"default({root.Type})")};");
+                Line($"EnsureEnd(Converter.FromJson({(isClass ? "" : "ref ")}value, json));");
+                Line("return value;");
+            }
+            else
+            {
+                if (root.Kind == RootKind.Scalar)
+                {
+                    Line("var reader = new global::System.Text.Json.Utf8JsonReader(json);");
+                    Line("if (!reader.Read()) throw new global::System.FormatException(\"Expected a JSON value.\");");
+                    Line("EnsureEnd(json.Slice((int)reader.BytesConsumed));");
+                    Line("if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null && (!modelType.IsValueType || global::System.Nullable.GetUnderlyingType(modelType) != null)) return null;");
+                    Line($"if (!({ScalarPredicate(root.Type)})) throw new global::System.FormatException(\"Expected a JSON value compatible with {root.Type.Substring("global::".Length)}.\");");
+                }
+                else
+                {
+                    Line("if (IsNull(json)) return null;");
+                    Line(root.Kind == RootKind.Dictionary ? "CheckDelimiters(json, (byte)'{', (byte)'}');" : "CheckDelimiters(json, (byte)'[', (byte)']');");
+                }
+                Line($"return Converter.FromJson(default({root.ReadType ?? root.Type}), json);");
+            }
+            read.AppendLine("                }");
+        }
+
+        static string ScalarPredicate(string type)
+        {
+            const string token = "global::System.Text.Json.JsonTokenType.";
+            switch (type.TrimEnd('?'))
+            {
+                case "global::System.Boolean": return $"reader.TokenType == {token}True || reader.TokenType == {token}False";
+                case "global::System.Char": return $"reader.TokenType == {token}String && reader.GetString()?.Length == 1";
+                case "global::System.String": case "global::System.DateTime": case "global::System.DateTimeOffset": case "global::System.Guid":
+                    return $"reader.TokenType == {token}String";
+                case "global::System.Byte": case "global::System.Int16": case "global::System.UInt16": case "global::System.Int32":
+                case "global::System.UInt32": case "global::System.Int64": case "global::System.UInt64": case "global::System.Decimal":
+                case "global::System.Single": case "global::System.Double":
+                    return $"reader.TokenType == {token}Number && reader.TryGet{type.Substring("global::System.".Length).TrimEnd('?')}(out _)";
+                default: // A custom scalar converter chooses its own primitive representation.
+                    return $"reader.TokenType == {token}String || reader.TokenType == {token}Number || reader.TokenType == {token}True || reader.TokenType == {token}False";
+            }
+        }
+
+        static string EmitTypeIndex(Compilation compilation, List<Root> roots)
+        {
+            // Measured crossover: if-chain beats FrozenDictionary up to ~16 roots; see Benchmarks.AspNetCore/README.md.
+            const int LinearSearchThreshold = 16;
+            var indices = roots.Select((root, index) => (root, index)).ToDictionary(p => p.root.Type, p => p.index);
+            for (int i = 0; i < roots.Count; i++)
+                if (roots[i].NullableAlias && !indices.ContainsKey(roots[i].Type + "?")) indices.Add(roots[i].Type + "?", i);
+
+            var code = new StringBuilder();
+            if (roots.Count <= LinearSearchThreshold)
+            {
+                code.AppendLine("        internal static int GetTypeIndex(global::System.Type? type)");
                 code.AppendLine("        {");
-                for (int i = 0; i < types.Length; i++)
-                    code.AppendLine($"            if (type == typeof({types[i]})) return {i};");
+                foreach (var entry in indices)
+                    code.AppendLine($"            if (type == typeof({entry.Key})) return {entry.Value};");
                 code.AppendLine("            return -1;");
                 code.AppendLine("        }");
             }
             else
             {
                 bool frozen = compilation.GetTypeByMetadataName("System.Collections.Frozen.FrozenDictionary`2") != null;
-                string table = frozen ? "global::System.Collections.Frozen.FrozenDictionary" : "Dictionary";
-                code.AppendLine($"        static readonly {table}<Type, int> Indices =");
+                string dictionary = Collections + "Dictionary<global::System.Type, int>";
+                string table = "global::System.Collections.Frozen.FrozenDictionary";
+                code.AppendLine($"        static readonly {(frozen ? table + "<global::System.Type, int>" : dictionary)} Indices =");
                 if (frozen) code.AppendLine($"            {table}.ToFrozenDictionary(");
-                code.AppendLine("            new Dictionary<Type, int>");
+                code.AppendLine($"            new {dictionary}");
                 code.AppendLine("            {");
-                for (int i = 0; i < types.Length; i++)
-                    code.AppendLine($"                [typeof({types[i]})] = {i},");
+                foreach (var entry in indices)
+                    code.AppendLine($"                [typeof({entry.Key})] = {entry.Value},");
                 code.AppendLine(frozen ? "            });" : "            };");
-                code.AppendLine("        internal static int GetTypeIndex(Type? type) => type != null && Indices.TryGetValue(type, out var i) ? i : -1;");
+                code.AppendLine("        internal static int GetTypeIndex(global::System.Type? type) => type != null && Indices.TryGetValue(type, out var i) ? i : -1;");
             }
             return code.ToString();
         }

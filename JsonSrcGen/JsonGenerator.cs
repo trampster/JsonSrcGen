@@ -525,7 +525,8 @@ namespace JsonSrcGen
 
                     jsonClasses.Add(new JsonClass(jsonClassName, jsonClassNamespace, jsonProperties, ignoreNull, structRef, readOnly)
                     {
-                        CanFormatMvcRoot = !classSymbol.IsRefLikeType && !classSymbol.IsAbstract &&
+                        CanFormatMvcRoot = !classSymbol.IsRefLikeType,
+                        CanReadMvcRoot = !readOnly && !classSymbol.IsAbstract &&
                             (struct1 || classSymbol.InstanceConstructors.Any(c => c.Parameters.Length == 0 &&
                                 compilation.IsSymbolAccessibleWithin(c, compilation.Assembly)))
                     });

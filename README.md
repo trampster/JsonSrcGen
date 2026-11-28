@@ -5,7 +5,7 @@ Note: Requires the .NET 5 to run.
 
 ## ASP.NET Core
 
-To use JsonSrcGen for MVC controller request and response bodies, reference JsonSrcGen in the project that defines your JSON types and references ASP.NET Core MVC. Register its generated formatters at startup:
+To use JsonSrcGen for MVC controller request and response bodies, reference JsonSrcGen in the project that defines your JSON types and references ASP.NET Core MVC. The generated input and output formatter types and the `AddJsonSrcGen` extension are internal to that assembly. If the MVC app and JSON types are in the same project, register the formatters at startup:
 
 ```csharp
 using JsonSrcGen;
@@ -13,14 +13,54 @@ using JsonSrcGen;
 services.AddControllers().AddJsonSrcGen();
 ```
 
-The formatters call the generated converter for the exact root types in that assembly: concrete `[Json]` classes with an accessible parameterless constructor, non-ref `[Json]` structs, and roots declared with `JsonList`, `JsonArray`, `JsonDictionary` or `JsonValue`. Readonly structs support output only. Other types, including MVC's `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json).
+If your JSON types are in a separate library, expose a public wrapper in that library and call it from the app, for example `services.AddControllers().AddMyLibraryJson()`:
+
+```csharp
+using JsonSrcGen;
+using Microsoft.Extensions.DependencyInjection;
+
+public static class MyLibraryMvcExtensions
+{
+    public static IMvcBuilder AddMyLibraryJson(this IMvcBuilder builder)
+        => builder.AddJsonSrcGen();
+}
+```
+
+`AddJsonSrcGen` is idempotent: it adds each generated formatter once, immediately before the corresponding System.Text.Json formatter (or at the end of the list if that formatter is absent). MVC’s default handling of `string` responses as `text/plain` and `null` responses as HTTP 204 No Content is unchanged. Registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
+
+### Supported MVC root types
+
+The formatters use generated converters for known root types: `[Json]` classes and structs, and roots declared with `JsonList`, `JsonArray`, `JsonDictionary`, or `JsonValue`. A `Nullable<T>` root (`T?`) maps to the entry for its underlying type when `T` is a known struct. Readonly structs, abstract classes, and classes without an accessible parameterless constructor are output-only. `ref struct` types are excluded.
+
+MVC uses System.Text.Json by default for both input and output when a root contains a recursive model. This includes indirect cycles between models and roots such as `List<Node>` when `Node` has a `Node` property. The generated converter’s nested-object parsing is not depth-safe for untrusted input: even a shallow JSON document can exhaust the call stack. This is also a known limitation of using the converter directly. Do not call its `FromJson` methods on untrusted input for recursive models; use System.Text.Json instead.
+
+For output, the formatter prefers a known runtime type over the declared type. Types it cannot handle, such as MVC’s `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json). The output formatter reuses a thread-static builder that retains enough buffer capacity for the largest response it has serialized on that thread.
 
 In a file that imports both `using JsonSrcGen;` and `using System.Text.Json.Serialization;`, `[Json]` is ambiguous (CS0104) with `System.Text.Json.Serialization.JsonAttribute`; use `[JsonSrcGen.Json]` or an alias.
 
+### Request validation
 
-Request bodies use the same parser as direct JsonSrcGen calls. Parse errors become MVC model errors. For performance, the formatter does not run a separate syntax check, so it accepts some invalid JSON. For example, the parser accepts `{"Id":notanumber}` for an integer `Id` property.
+Both generated formatters have a parameterless constructor and a constructor that accepts the internal `JsonSrcGenFormatterOptions` type. The options control request parsing. To set these options through `AddJsonSrcGen` (or from inside a library wrapper), pass an optional configuration callback:
 
-This registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
+```csharp
+services.AddControllers().AddJsonSrcGen(options =>
+{
+    options.MaxDepth = 32;
+    options.ValidateJson = true;
+});
+```
+
+- `ValidateJson` defaults to `false`. Set it to `true` to have `Utf8JsonReader` check that the full body contains exactly one syntactically valid JSON value. This checks JSON grammar, not whether the body conforms to a model or schema.
+- `MaxDepth` sets the nesting limit for that validation pass only. It defaults to `64` and must be positive. It does not configure System.Text.Json’s MVC formatters.
+
+With `ValidateJson` off, the checks depend on the root type:
+
+- Primitive `JsonValue` roots require one primitive token compatible with the declared type, followed only by whitespace.
+- Container roots check for the expected opening and closing delimiters at the first and last non-whitespace positions, or for the literal `null`. That check does not validate the entire grammar or reject all trailing values: a trailing value that ends with the same closing delimiter can pass.
+- `[Json]` classes and structs check that only whitespace remains after the converter reads the value. This does not validate the interior; for example, a model with an integer `Id` property may accept `{"Id":notanumber}`.
+
+Parse errors detected by the input formatter become MVC model errors. With `[ApiController]`, invalid model state produces an HTTP 400 Bad Request response by default.
+
 
 # Supported Types
 

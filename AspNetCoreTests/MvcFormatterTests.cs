@@ -205,6 +205,44 @@ namespace AspNetCoreTests
             Assert.That(r.Json().GetProperty("root_value").GetInt32(), Is.EqualTo(99));
         }
 
+        [TestCase("node", false)]
+        [TestCase("node-list", true)]
+        public async Task RecursiveRoots_UseSystemTextJson_AndRecoverAfterBadInput(string route, bool list)
+        {
+            const string valid = "{\"label\":\"root\",\"child\":{\"label\":\"leaf\"}}";
+            const string invalid = "{\"label\":42}";
+            var url = "/api/" + route;
+            var bad = await Post(url, list ? "[" + invalid + "]" : invalid);
+            Assert.That(bad.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), bad.Text());
+
+            // Use the same client and host after the bounded type mismatch.
+            var good = await Post(url, list ? "[" + valid + "]" : valid);
+            AssertOk(good);
+            var root = good.Json();
+            if (list)
+            {
+                Assert.That(root.GetArrayLength(), Is.EqualTo(1));
+                root = root[0];
+            }
+            Assert.That(root.GetProperty("label").GetString(), Is.EqualTo("root"));
+            Assert.That(root.GetProperty("child").GetProperty("label").GetString(), Is.EqualTo("leaf"));
+            Assert.That(root.TryGetProperty("node_label", out _), Is.False);
+        }
+
+        [Test]
+        public async Task RecursionThroughListMember_UsesSystemTextJson_AndRecoversAfterBadInput()
+        {
+            var bad = await Post("/api/tree", "{\"label\":42}");
+            Assert.That(bad.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), bad.Text());
+
+            var r = await Post("/api/tree", "{\"label\":\"root\",\"children\":[{\"label\":\"leaf\"}]}");
+            AssertOk(r);
+            var tree = r.Json();
+            Assert.That(tree.GetProperty("label").GetString(), Is.EqualTo("root"));
+            Assert.That(tree.GetProperty("children")[0].GetProperty("label").GetString(), Is.EqualTo("leaf"));
+            Assert.That(tree.TryGetProperty("tree_label", out _), Is.False);
+        }
+
         // ---- headers ----
 
         [Test]
@@ -318,12 +356,11 @@ namespace AspNetCoreTests
         }
 
         [Test]
-        public async Task NullResponse_WithDeclaredType_WritesJsonNull()
+        public async Task NullResponse_WithDeclaredType_Returns204()
         {
             var r = await Send(HttpMethod.Get, "/api/null-item");
-            AssertOk(r);
-            Assert.That(r.Text(), Is.EqualTo("null"));
-            AssertExactContentLength(r);
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            Assert.That(r.Bytes, Is.Empty);
         }
 
         [TestCase("null", "null")]
@@ -369,7 +406,138 @@ namespace AspNetCoreTests
         {
             var r = await Send(HttpMethod.Get, "/api/private-ctor");
             AssertOk(r);
-            Assert.That(r.Json().EnumerateObject().Single().Value.GetString(), Is.EqualTo("abc"));
+            Assert.That(r.Json().GetProperty("val").GetString(), Is.EqualTo("abc"));
+        }
+
+
+        // ---- strict parsing ----
+
+        [Test]
+        public async Task DuplicateDictionaryKeys_Returns400()
+        {
+            var r = await Post("/api/dict", "{\"a\":{\"Id\":1,\"full_name\":\"x\"},\"a\":{\"Id\":2,\"full_name\":\"y\"}}");
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), r.Text());
+        }
+
+        [TestCase("list", "[{\"Id\":1,\"full_name\":\"a\"}] x")]
+        [TestCase("array", "[{\"Id\":1,\"full_name\":\"a\"}] x")]
+        [TestCase("dict", "{\"k\":{\"Id\":1,\"full_name\":\"a\"}} x")]
+        [TestCase("value", "5 x")]
+        [TestCase("item", "{\"Id\":1,\"full_name\":\"a\"} x")]
+        public async Task TrailingGarbage_Returns400(string route, string json)
+        {
+            var r = await Post("/api/" + route, json);
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), r.Text());
+            var alive = await Post("/api/item", "{\"Id\":1,\"full_name\":\"a\"}");
+            AssertOk(alive);
+        }
+
+        [TestCase("null")]
+        [TestCase("abc")]
+        [TestCase("1.5")]
+        [TestCase("99999999999")]
+        public async Task IntRoot_RejectsInvalidValues(string json)
+        {
+            var r = await Post("/api/value", json);
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), r.Text());
+        }
+
+        // ---- nullable struct ----
+
+        [Test]
+        public async Task NullableStruct_Input_Output_RoundTrip()
+        {
+            var r = await Post("/api/nullable-struct", "{\"X\":3,\"why\":4}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("why").GetInt32(), Is.EqualTo(4));
+            var check = await Post("/api/nullable-struct-check", "{\"X\":3,\"why\":4}");
+            AssertOk(check);
+            Assert.That(check.Text(), Is.EqualTo("x=3"));
+        }
+
+        [Test]
+        public async Task NullableStruct_NullInput_BindsNull()
+        {
+            var check = await Post("/api/nullable-struct-check", "null");
+            AssertOk(check);
+            Assert.That(check.Text(), Is.EqualTo("null"));
+        }
+
+        [Test]
+        public async Task NullableStruct_Output_ValueAndNull()
+        {
+            var set = await Send(HttpMethod.Get, "/api/nullable-struct-set");
+            AssertOk(set);
+            Assert.That(set.Json().GetProperty("why").GetInt32(), Is.EqualTo(6));
+            var none = await Send(HttpMethod.Get, "/api/nullable-struct-null");
+            Assert.That(none.Response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        }
+
+        // ---- string results ----
+
+        [Test]
+        public async Task StringAction_IsTextPlain_EvenWithJsonValueString()
+        {
+            var r = await Send(HttpMethod.Get, "/api/text");
+            AssertOk(r);
+            Assert.That(r.Response.Content.Headers.ContentType!.MediaType, Is.EqualTo("text/plain"));
+            Assert.That(r.Text(), Is.EqualTo("hello"));
+        }
+
+        // ---- abstract / ctor-less / derived types ----
+
+        [Test]
+        public async Task AbstractType_IsWritten_WithJsonName()
+        {
+            var r = await Send(HttpMethod.Get, "/api/abstract");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("shape_sides").GetInt32(), Is.EqualTo(4));
+        }
+
+        [Test]
+        public async Task NoAccessibleParameterlessCtor_IsWritten_WithJsonName()
+        {
+            var r = await Send(HttpMethod.Get, "/api/param-ctor");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("pc_value").GetInt32(), Is.EqualTo(11));
+        }
+
+        [Test]
+        public void AbstractAndCtorless_AreOutputOnly()
+        {
+            var input = Formatter<JsonSrcGenInputFormatter>(o => o.InputFormatters);
+            var output = Formatter<JsonSrcGenOutputFormatter>(o => o.OutputFormatters);
+            foreach (var type in new[] { typeof(AbstractShape), typeof(ParameterCtorItem) })
+            {
+                Assert.That(CanRead(input, type), Is.False, type.Name);
+                Assert.That(CanWrite(output, type, null), Is.True, type.Name);
+            }
+            Assert.That(CanRead(input, typeof(PointStruct?)), Is.True);
+            Assert.That(CanWrite(output, typeof(PointStruct?), null), Is.True);
+        }
+
+        [Test]
+        public void ObjectDeclaredType_KnownRuntime_CanWrite()
+        {
+            var output = Formatter<JsonSrcGenOutputFormatter>(o => o.OutputFormatters);
+            Assert.That(CanWrite(output, typeof(object), new Item()), Is.True);
+            Assert.That(CanWrite(output, typeof(object), new Unknown()), Is.False);
+        }
+
+        [Test]
+        public async Task ObjectAction_KnownRuntime_UsesGeneratedWriter()
+        {
+            var r = await Send(HttpMethod.Get, "/api/object-item");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo("obj"));
+        }
+
+        [Test]
+        public async Task DerivedJsonType_IsPreferred_ForKnownDeclaredBase()
+        {
+            var r = await Send(HttpMethod.Get, "/api/animal");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("dog_breed").GetString(), Is.EqualTo("lab"));
         }
 
         // ---- CanRead / CanWrite on real types ----
@@ -404,8 +572,15 @@ namespace AspNetCoreTests
         [TestCase(typeof(Unknown), false)]
         [TestCase(typeof(PrivateCtorItem), false)]
         [TestCase(typeof(RefPoint), false)]
-        [TestCase(typeof(string), false)]
+        [TestCase(typeof(string), true)] // JsonValue(typeof(string))
         [TestCase(typeof(System.Collections.Generic.List<Unknown>), false)]
+        [TestCase(typeof(Outer), true)]
+        [TestCase(typeof(Node), false)]
+        [TestCase(typeof(System.Collections.Generic.List<Node>), false)]
+        [TestCase(typeof(Tree), false)]
+        [TestCase(typeof(MutualLeft), false)]
+        [TestCase(typeof(MutualRight), false)]
+        [TestCase(typeof(ReachesMutualCycle), false)]
         public void InputFormatter_CanRead(Type type, bool expected)
         {
             var formatter = Formatter<JsonSrcGenInputFormatter>(o => o.InputFormatters);
@@ -421,7 +596,14 @@ namespace AspNetCoreTests
         [TestCase(typeof(Root00), true)]
         [TestCase(typeof(Unknown), false)]
         [TestCase(typeof(RefPoint), false)]
-        [TestCase(typeof(string), false)]
+        [TestCase(typeof(string), true)] // JsonValue(typeof(string)); StringOutputFormatter still wins for string actions
+        [TestCase(typeof(Outer), true)]
+        [TestCase(typeof(Node), false)]
+        [TestCase(typeof(System.Collections.Generic.List<Node>), false)]
+        [TestCase(typeof(Tree), false)]
+        [TestCase(typeof(MutualLeft), false)]
+        [TestCase(typeof(MutualRight), false)]
+        [TestCase(typeof(ReachesMutualCycle), false)]
         public void OutputFormatter_CanWrite(Type type, bool expected)
         {
             var formatter = Formatter<JsonSrcGenOutputFormatter>(o => o.OutputFormatters);

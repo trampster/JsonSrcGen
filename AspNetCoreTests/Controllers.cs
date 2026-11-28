@@ -1,11 +1,14 @@
 using System.Collections.Generic;
 using JsonSrcGen;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 [assembly: JsonList(typeof(AspNetCoreTests.Item))]
+[assembly: JsonList(typeof(AspNetCoreTests.Node))]
 [assembly: JsonArray(typeof(AspNetCoreTests.Item))]
 [assembly: JsonDictionary(typeof(string), typeof(AspNetCoreTests.Item))]
 [assembly: JsonValue(typeof(int))]
+[assembly: JsonValue(typeof(string))]
 
 namespace AspNetCoreTests
 {
@@ -85,6 +88,80 @@ namespace AspNetCoreTests
     }
 
 
+    [Json]
+    public class Node
+    {
+        public Node? Child { get; set; }
+
+        [JsonName("node_label")]
+        public string? Label { get; set; }
+    }
+
+    // Cycle through a list.
+    [Json]
+    public class Tree
+    {
+        public List<Tree>? Children { get; set; }
+
+        [JsonName("tree_label")]
+        public string? Label { get; set; }
+    }
+
+    [Json]
+    public class MutualLeft
+    {
+        public MutualRight? Right { get; set; }
+    }
+
+    [Json]
+    public class MutualRight
+    {
+        public MutualLeft? Left { get; set; }
+    }
+
+    [Json]
+    public class ReachesMutualCycle
+    {
+        public MutualLeft? Start { get; set; }
+    }
+
+    [Json]
+    public class Animal
+    {
+        [JsonName("animal_name")]
+        public string Name { get; set; } = "";
+    }
+
+    [Json]
+    public class Dog : Animal
+    {
+        [JsonName("dog_breed")]
+        public string Breed { get; set; } = "";
+    }
+
+    // Abstract: output only. The JsonName proves the generated writer ran.
+    [Json]
+    public abstract class AbstractShape
+    {
+        [JsonName("shape_sides")]
+        public int Sides { get; set; }
+    }
+
+    public sealed class Square : AbstractShape
+    {
+        public Square() { Sides = 4; }
+    }
+
+    // No accessible parameterless constructor: output only.
+    [Json]
+    public class ParameterCtorItem
+    {
+        public ParameterCtorItem(int value) { Value = value; }
+
+        [JsonName("pc_value")]
+        public int Value { get; set; }
+    }
+
     // Keep this project's MVC root count above 16 to exercise FrozenDictionary dispatch.
     [Json] public class Root00 { public int V { get; set; } }
     [Json] public class Root01 { public int V { get; set; } }
@@ -116,6 +193,35 @@ namespace AspNetCoreTests
         [HttpPost("array")] public Item[] EchoArray(Item[] value) => value;
         [HttpPost("dict")] public Dictionary<string, Item> EchoDict(Dictionary<string, Item> value) => value;
         [HttpPost("value")] public int EchoValue([FromBody] int value) => value;
+        [HttpPost("node")] public Node EchoNode(Node value) => value;
+        [HttpPost("node-list")] public List<Node> EchoNodeList([FromBody] List<Node> value) => value;
+        [HttpPost("tree")] public Tree EchoTree(Tree value) => value;
+
+        [HttpPost("nullable-struct")] public PointStruct? EchoNullableStruct([FromBody] PointStruct? value) => value;
+
+        [HttpPost("nullable-struct-check")]
+        public ContentResult NullableStructCheck([FromBody] PointStruct? value) =>
+            Content(value.HasValue ? "x=" + value.Value.X : "null");
+
+        [HttpGet("nullable-struct-null")] public PointStruct? NullableStructNull() => null;
+        [HttpGet("nullable-struct-set")] public PointStruct? NullableStructSet() => new PointStruct { X = 5, Y = 6 };
+
+        [HttpGet("object-item")] public object GetObjectItem() => new Item { Id = 1, Name = "obj" };
+        [HttpGet("text")] public string Text() => "hello";
+        [HttpGet("abstract")] public AbstractShape GetAbstract() => new Square();
+        [HttpGet("param-ctor")] public ParameterCtorItem GetParamCtor() => new ParameterCtorItem(11);
+
+        // Declared base, runtime derived [Json] type.
+        [HttpGet("animal")] public Animal GetAnimal() => new Dog { Name = "rex", Breed = "lab" };
+
+        [HttpPost("empty-allow")]
+        public ContentResult EmptyAllow([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] Item? value) =>
+            Content(value == null ? "null" : "set");
+
+        [HttpPost("empty-disallow")]
+        public ContentResult EmptyDisallow([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] Item? value) =>
+            Content(value == null ? "null" : "set");
+
         [HttpPost("unknown")] public Unknown EchoUnknown(Unknown value) => value;
 
         [HttpPost("null-check")]
