@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<JsonSrcGenProjectPath Condition="'$(JsonSrcGenProjectPath)' == ''">..\JsonSrcGen\JsonSrcGen.csproj</JsonSrcGenProjectPath>
+		<IsPackable>false</IsPackable>
+		<Description>Benchmarks backing the ASP.NET Core integration design (type dispatch, MVC formatter selection, body read, response write, end-to-end MVC)</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="$(JsonSrcGenProjectPath)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+</Project>

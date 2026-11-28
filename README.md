@@ -3,6 +3,25 @@ Json library that uses .NET 5 c# Source Generators
 
 Note: Requires the .NET 5 to run.
 
+## ASP.NET Core
+
+To use JsonSrcGen for MVC controller request and response bodies, reference JsonSrcGen in the project that defines your JSON types and references ASP.NET Core MVC. Register its generated formatters at startup:
+
+```csharp
+using JsonSrcGen;
+
+services.AddControllers().AddJsonSrcGen();
+```
+
+The formatters call the generated converter for the exact root types in that assembly: concrete `[Json]` classes with an accessible parameterless constructor, non-ref `[Json]` structs, and roots declared with `JsonList`, `JsonArray`, `JsonDictionary` or `JsonValue`. Readonly structs support output only. Other types, including MVC's `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json).
+
+In a file that imports both `using JsonSrcGen;` and `using System.Text.Json.Serialization;`, `[Json]` is ambiguous (CS0104) with `System.Text.Json.Serialization.JsonAttribute`; use `[JsonSrcGen.Json]` or an alias.
+
+
+Request bodies use the same parser as direct JsonSrcGen calls. Parse errors become MVC model errors. For performance, the formatter does not run a separate syntax check, so it accepts some invalid JSON. For example, the parser accepts `{"Id":notanumber}` for an integer `Id` property.
+
+This registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
+
 # Supported Types
 
 **Classes**
