@@ -7,13 +7,12 @@
 		<ImplicitUsings>disable</ImplicitUsings>
 		<JsonSrcGenProjectPath Condition="'$(JsonSrcGenProjectPath)' == ''">..\JsonSrcGen\JsonSrcGen.csproj</JsonSrcGenProjectPath>
 		<IsPackable>false</IsPackable>
-		<Description>Benchmarks backing the ASP.NET Core integration design (type dispatch, MVC formatter selection, body read, response write, end-to-end MVC)</Description>
+		<Description>Benchmarks backing the ASP.NET Core integration design (type dispatch, MVC formatter selection, shipped formatter read/write, Kestrel end-to-end)</Description>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
-		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
 	</ItemGroup>
 
 	<ItemGroup>

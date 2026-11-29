@@ -81,8 +81,12 @@ namespace AspNetCoreTests
 
         static void AssertOk(Reply r) => Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.OK), r.Text());
 
-        static void AssertExactContentLength(Reply r) =>
-            Assert.That(r.DeclaredLength, Is.EqualTo(r.Bytes.Length), "Content-Length must be set before the body is read and match it");
+        static void AssertJsonResponseWithoutContentLength(Reply r, string charset = "utf-8")
+        {
+            Assert.That(r.Response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+            Assert.That(r.Response.Content.Headers.ContentType?.CharSet, Is.EqualTo(charset).IgnoreCase);
+            Assert.That(r.DeclaredLength, Is.Null, "The formatter must not set Content-Length");
+        }
 
         sealed class FragmentedContent : HttpContent
         {
@@ -246,24 +250,32 @@ namespace AspNetCoreTests
         // ---- headers ----
 
         [Test]
-        public async Task Response_HasContentTypeAndExactContentLength()
+        public async Task Response_HasJsonContentTypeWithoutContentLength()
         {
             var r = await Post("/api/item", "{\"Id\":1,\"full_name\":\"" + Multibyte + "\"}");
             AssertOk(r);
-            Assert.That(r.Response.Content.Headers.ContentType!.MediaType, Is.EqualTo("application/json"));
-            Assert.That(r.Response.Content.Headers.ContentType.CharSet, Is.EqualTo("utf-8").IgnoreCase);
-            AssertExactContentLength(r);
-            Assert.That(r.Json().GetProperty("full_name").GetString(), Is.EqualTo(Multibyte));
+            AssertJsonResponseWithoutContentLength(r);
+            var json = r.Json();
+            Assert.That(json.GetProperty("Id").GetInt32(), Is.EqualTo(1));
+            Assert.That(json.GetProperty("full_name").GetString(), Is.EqualTo(Multibyte));
         }
 
         [Test]
-        public async Task LargeResponse_HasExactContentLength()
+        public async Task LargeResponse_IsCompleteWithoutContentLength()
         {
             var r = await Send(HttpMethod.Get, "/api/big?count=20000");
             AssertOk(r);
             Assert.That(r.Bytes.Length, Is.GreaterThan(64 * 1024));
-            AssertExactContentLength(r);
-            Assert.That(r.Json()[19999].GetProperty("full_name").GetString(), Is.EqualTo("name19999"));
+            AssertJsonResponseWithoutContentLength(r);
+            using var actual = JsonDocument.Parse(r.Bytes);
+            Assert.That(actual.RootElement.GetArrayLength(), Is.EqualTo(20000));
+            int index = 0;
+            foreach (var item in actual.RootElement.EnumerateArray())
+            {
+                Assert.That(item.GetProperty("Id").GetInt32(), Is.EqualTo(index));
+                Assert.That(item.GetProperty("full_name").GetString(), Is.EqualTo("name" + index));
+                index++;
+            }
         }
 
         // ---- large, segmented bodies ----
@@ -278,7 +290,7 @@ namespace AspNetCoreTests
             if (!chunked) content.Headers.ContentLength = bytes.Length;
             var r = await Send(HttpMethod.Post, "/api/list", content, req => req.Headers.TransferEncodingChunked = chunked);
             AssertOk(r);
-            AssertExactContentLength(r);
+            AssertJsonResponseWithoutContentLength(r);
             using var expected = JsonDocument.Parse(bytes);
             using var actual = JsonDocument.Parse(r.Bytes);
             Assert.That(JsonElement.DeepEquals(expected.RootElement, actual.RootElement), Is.True);
@@ -315,8 +327,7 @@ namespace AspNetCoreTests
             var r = await Send(HttpMethod.Post, "/api/item", new ByteArrayContent(Utf8.GetBytes("{\"Id\":9,\"full_name\":\"" + Multibyte + "\"}")).Json(),
                 req => req.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-16")));
             AssertOk(r);
-            Assert.That(r.Response.Content.Headers.ContentType!.CharSet, Is.EqualTo("utf-16").IgnoreCase);
-            AssertExactContentLength(r);
+            AssertJsonResponseWithoutContentLength(r, "utf-16");
             Assert.That(r.Json(Encoding.Unicode).GetProperty("full_name").GetString(), Is.EqualTo(Multibyte));
         }
 
@@ -328,7 +339,7 @@ namespace AspNetCoreTests
             var r = await Send(HttpMethod.Post, "/api/item", new FragmentedContent(bytes, 1001, "application/json; charset=utf-16"), // odd size splits code units
                 req => req.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-16")));
             AssertOk(r);
-            AssertExactContentLength(r);
+            AssertJsonResponseWithoutContentLength(r, "utf-16");
             Assert.That(r.Json(Encoding.Unicode).GetProperty("full_name").GetString(), Is.EqualTo(name));
         }
 

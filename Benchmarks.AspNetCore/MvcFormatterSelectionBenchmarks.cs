@@ -16,12 +16,24 @@ using Microsoft.Extensions.Options;
 
 namespace Benchmarks.AspNetCore
 {
+    // Same registration as the shipped JsonSrcGen formatters: 3 media types, 2 encodings.
+    public static class FormatterSetup
+    {
+        public static void Configure(MediaTypeCollection media, IList<Encoding> encodings)
+        {
+            media.Add("application/json");
+            media.Add("text/json");
+            media.Add("application/*+json");
+            encodings.Add(Encoding.UTF8);
+            encodings.Add(Encoding.Unicode);
+        }
+    }
+
     public sealed class GenericInput<T> : TextInputFormatter
     {
         public GenericInput()
         {
-            SupportedMediaTypes.Add("application/json");
-            SupportedEncodings.Add(Encoding.UTF8);
+            FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings);
         }
         protected override bool CanReadType(Type type) => type == typeof(T);
         public override Task<InputFormatterResult> ReadRequestBodyAsync(InputFormatterContext context, Encoding encoding) => throw new NotSupportedException();
@@ -31,8 +43,7 @@ namespace Benchmarks.AspNetCore
     {
         public GenericOutput()
         {
-            SupportedMediaTypes.Add("application/json");
-            SupportedEncodings.Add(Encoding.UTF8);
+            FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings);
         }
         protected override bool CanWriteType(Type type) => type == typeof(T);
         public override Task WriteResponseBodyAsync(OutputFormatterWriteContext context, Encoding selectedEncoding) => throw new NotSupportedException();
@@ -44,8 +55,7 @@ namespace Benchmarks.AspNetCore
         public DictInput(Type[] types)
         {
             _map = types.Select((t, i) => (t, i)).ToFrozenDictionary(x => x.t, x => x.i);
-            SupportedMediaTypes.Add("application/json");
-            SupportedEncodings.Add(Encoding.UTF8);
+            FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings);
         }
         protected override bool CanReadType(Type type) => _map.ContainsKey(type);
         public override Task<InputFormatterResult> ReadRequestBodyAsync(InputFormatterContext context, Encoding encoding) => throw new NotSupportedException();
@@ -57,8 +67,7 @@ namespace Benchmarks.AspNetCore
         public DictOutput(Type[] types)
         {
             _map = types.Select((t, i) => (t, i)).ToFrozenDictionary(x => x.t, x => x.i);
-            SupportedMediaTypes.Add("application/json");
-            SupportedEncodings.Add(Encoding.UTF8);
+            FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings);
         }
         protected override bool CanWriteType(Type type) => type != null && _map.ContainsKey(type);
         public override Task WriteResponseBodyAsync(OutputFormatterWriteContext context, Encoding selectedEncoding) => throw new NotSupportedException();
@@ -66,7 +75,7 @@ namespace Benchmarks.AspNetCore
 
     public sealed class IfInput1 : TextInputFormatter
     {
-        public IfInput1() { SupportedMediaTypes.Add("application/json"); SupportedEncodings.Add(Encoding.UTF8); }
+        public IfInput1() { FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings); }
         protected override bool CanReadType(Type t)
         {
             if (t == typeof(D0)) return true;
@@ -76,7 +85,7 @@ namespace Benchmarks.AspNetCore
     }
     public sealed class IfOutput1 : TextOutputFormatter
     {
-        public IfOutput1() { SupportedMediaTypes.Add("application/json"); SupportedEncodings.Add(Encoding.UTF8); }
+        public IfOutput1() { FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings); }
         protected override bool CanWriteType(Type t)
         {
             if (t == typeof(D0)) return true;
@@ -87,7 +96,7 @@ namespace Benchmarks.AspNetCore
 
     public sealed class IfInput8 : TextInputFormatter
     {
-        public IfInput8() { SupportedMediaTypes.Add("application/json"); SupportedEncodings.Add(Encoding.UTF8); }
+        public IfInput8() { FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings); }
         protected override bool CanReadType(Type t)
         {
             if (t == typeof(D0)) return true;
@@ -104,7 +113,7 @@ namespace Benchmarks.AspNetCore
     }
     public sealed class IfOutput8 : TextOutputFormatter
     {
-        public IfOutput8() { SupportedMediaTypes.Add("application/json"); SupportedEncodings.Add(Encoding.UTF8); }
+        public IfOutput8() { FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings); }
         protected override bool CanWriteType(Type t)
         {
             if (t == typeof(D0)) return true;
@@ -122,7 +131,7 @@ namespace Benchmarks.AspNetCore
 
     public sealed class IfInput32 : TextInputFormatter
     {
-        public IfInput32() { SupportedMediaTypes.Add("application/json"); SupportedEncodings.Add(Encoding.UTF8); }
+        public IfInput32() { FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings); }
         protected override bool CanReadType(Type t)
         {
             if (t == typeof(D0)) return true;
@@ -163,7 +172,7 @@ namespace Benchmarks.AspNetCore
     }
     public sealed class IfOutput32 : TextOutputFormatter
     {
-        public IfOutput32() { SupportedMediaTypes.Add("application/json"); SupportedEncodings.Add(Encoding.UTF8); }
+        public IfOutput32() { FormatterSetup.Configure(SupportedMediaTypes, SupportedEncodings); }
         protected override bool CanWriteType(Type t)
         {
             if (t == typeof(D0)) return true;
@@ -210,6 +219,7 @@ namespace Benchmarks.AspNetCore
     }
 
     // Mimics MVC's BodyModelBinder: iterate InputFormatters and take the first that CanRead(context).
+    [BenchmarkDotNet.Attributes.MediumRunJob]
     public class MvcInputFormatterSelection
     {
         [Params(1, 8, 32)] public int N;
@@ -246,6 +256,7 @@ namespace Benchmarks.AspNetCore
     }
 
     // Uses MVC's real DefaultOutputFormatterSelector (what ObjectResult executor uses).
+    [BenchmarkDotNet.Attributes.MediumRunJob]
     public class MvcOutputFormatterSelection
     {
         [Params(1, 8, 32)] public int N;

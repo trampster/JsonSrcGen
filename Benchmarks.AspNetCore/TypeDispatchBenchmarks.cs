@@ -46,6 +46,7 @@ namespace Benchmarks.AspNetCore
         }
     }
 
+    [MediumRunJob]
     public class TypeDispatchN01 : TypeDispatchBase
     {
         protected override int N => 1;
@@ -58,6 +59,7 @@ namespace Benchmarks.AspNetCore
         }
     }
 
+    [MediumRunJob]
     public class TypeDispatchN04 : TypeDispatchBase
     {
         protected override int N => 4;
@@ -73,6 +75,7 @@ namespace Benchmarks.AspNetCore
         }
     }
 
+    [MediumRunJob]
     public class TypeDispatchN08 : TypeDispatchBase
     {
         protected override int N => 8;
@@ -92,6 +95,7 @@ namespace Benchmarks.AspNetCore
         }
     }
 
+    [MediumRunJob]
     public class TypeDispatchN16 : TypeDispatchBase
     {
         protected override int N => 16;
@@ -119,6 +123,7 @@ namespace Benchmarks.AspNetCore
         }
     }
 
+    [MediumRunJob]
     public class TypeDispatchN32 : TypeDispatchBase
     {
         protected override int N => 32;
@@ -162,6 +167,7 @@ namespace Benchmarks.AspNetCore
         }
     }
 
+    [MediumRunJob]
     public class TypeDispatchN64 : TypeDispatchBase
     {
         protected override int N => 64;

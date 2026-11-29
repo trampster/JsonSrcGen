@@ -179,17 +179,19 @@ namespace AspNetCoreTests.Integration
 
         [TestCase(1)]
         [TestCase(2)]
-        public async Task LargeResponse_IsCompleteWithMatchingContentLength(int version)
+        public async Task LargeResponse_IsCompleteWithoutContentLength(int version)
         {
             const int items = 60_000, blob = 1_000_000;
             var expected = TestData.ToWire(TestData.Build(items, blob));
             Assert.That(expected.Length, Is.GreaterThan(2 * 1024 * 1024));
             using var resp = await _client.SendAsync(Req(version, HttpMethod.Get, $"/api/big?items={items}&blob={blob}"), HttpCompletionOption.ResponseHeadersRead);
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            var declared = resp.Content.Headers.ContentLength;
+            Assert.That(resp.Version.Major, Is.EqualTo(version));
+            Assert.That(resp.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+            Assert.That(resp.Content.Headers.ContentType?.CharSet, Is.EqualTo("utf-8").IgnoreCase);
+            Assert.That(resp.Content.Headers.ContentLength, Is.Null, "The formatter must not set Content-Length");
+            if (version == 1) Assert.That(resp.Headers.TransferEncodingChunked, Is.True);
             var bytes = await resp.Content.ReadAsByteArrayAsync();
-            Assert.That(declared, Is.Not.Null, "Content-Length expected");
-            Assert.That(declared, Is.EqualTo(bytes.Length));
             DeepEqual(JsonDocument.Parse(expected).RootElement, JsonDocument.Parse(bytes).RootElement);
         }
 

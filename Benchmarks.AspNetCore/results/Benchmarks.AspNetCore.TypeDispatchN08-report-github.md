@@ -3,31 +3,29 @@
 BenchmarkDotNet v0.15.8, Windows 11 (10.0.26200.9974/25H2/2025Update/HudsonValley2)
 13th Gen Intel Core i9-13905H 2.60GHz, 1 CPU, 20 logical and 14 physical cores
 .NET SDK 11.0.100
-  [Host]   : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v3
-  ShortRun : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v3
+  [Host]    : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v3
+  MediumRun : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v3
 
-Job=ShortRun  IterationCount=3  LaunchCount=1  
-WarmupCount=3  
+Job=MediumRun  IterationCount=15  LaunchCount=2  
+WarmupCount=10  
 
 ```
-| Method               | Pos   | Mean       | Error      | StdDev    | Ratio  | RatioSD |
-|--------------------- |------ |-----------:|-----------:|----------:|-------:|--------:|
-| Dictionary           | First |  8.8595 ns |  7.0857 ns | 0.3884 ns | 102.13 |   58.32 |
-| FrozenDictionary     | First |  7.5310 ns |  8.2049 ns | 0.4497 ns |  86.81 |   49.69 |
-| ConcurrentDictionary | First |  4.6202 ns |  1.3692 ns | 0.0750 ns |  53.26 |   30.34 |
-| PerTypeFormatterScan | First |  1.1140 ns |  1.7221 ns | 0.0944 ns |  12.84 |    7.39 |
-| IfChain              | First |  0.1174 ns |  1.3719 ns | 0.0752 ns |   1.35 |    1.15 |
-|                      |       |            |            |           |        |         |
-| Dictionary           | Last  |  8.1105 ns | 27.7656 ns | 1.5219 ns |   7.37 |    1.45 |
-| FrozenDictionary     | Last  |  7.0785 ns |  2.9200 ns | 0.1601 ns |   6.43 |    0.71 |
-| ConcurrentDictionary | Last  |  4.8248 ns |  5.2645 ns | 0.2886 ns |   4.38 |    0.53 |
-| PerTypeFormatterScan | Last  | 24.3691 ns |  4.2037 ns | 0.2304 ns |  22.14 |    2.42 |
-| IfChain              | Last  |  1.1116 ns |  2.3837 ns | 0.1307 ns |   1.01 |    0.15 |
-|                      |       |            |            |           |        |         |
-| Dictionary           | Miss  |  5.7575 ns | 13.0587 ns | 0.7158 ns |   2.32 |    0.81 |
-| FrozenDictionary     | Miss  |  7.0290 ns | 11.7488 ns | 0.6440 ns |   2.83 |    0.97 |
-| ConcurrentDictionary | Miss  |  2.9677 ns |  2.1268 ns | 0.1166 ns |   1.19 |    0.40 |
-| PerTypeFormatterScan | Miss  | 24.2590 ns |  0.9100 ns | 0.0499 ns |   9.76 |    3.25 |
-| IfChain              | Miss  |  2.7067 ns | 15.6643 ns | 0.8586 ns |   1.09 |    0.48 |
-
-**Contention:** an unrelated BenchmarkDotNet session in `C:\repos\.local\cb-paper` was running on the same machine. Treat timing and ratios as directional; see the [benchmark README](../README.md#environment).
+| Method               | Pos   | Mean       | Error     | StdDev    | Median     | Ratio | RatioSD |
+|--------------------- |------ |-----------:|----------:|----------:|-----------:|------:|--------:|
+| **Dictionary**           | **First** |  **6.4444 ns** | **0.5819 ns** | **0.8345 ns** |  **6.3512 ns** |     **?** |       **?** |
+| FrozenDictionary     | First |  8.0616 ns | 0.8532 ns | 1.2237 ns |  7.9461 ns |     ? |       ? |
+| ConcurrentDictionary | First |  5.2161 ns | 0.6086 ns | 0.8531 ns |  4.9591 ns |     ? |       ? |
+| PerTypeFormatterScan | First |  1.2606 ns | 0.1710 ns | 0.2341 ns |  1.2592 ns |     ? |       ? |
+| IfChain              | First |  0.0130 ns | 0.0236 ns | 0.0338 ns |  0.0000 ns |     ? |       ? |
+|                      |       |            |           |           |            |       |         |
+| **Dictionary**           | **Last**  |  **5.9801 ns** | **0.0664 ns** | **0.0952 ns** |  **5.9545 ns** |  **4.86** |    **0.71** |
+| FrozenDictionary     | Last  |  6.8876 ns | 0.6045 ns | 0.9048 ns |  6.5509 ns |  5.60 |    1.10 |
+| ConcurrentDictionary | Last  |  3.9902 ns | 0.0444 ns | 0.0623 ns |  3.9800 ns |  3.25 |    0.48 |
+| PerTypeFormatterScan | Last  | 21.3208 ns | 0.3402 ns | 0.4768 ns | 21.2649 ns | 17.34 |    2.56 |
+| IfChain              | Last  |  1.2543 ns | 0.1204 ns | 0.1765 ns |  1.2305 ns |  1.02 |    0.21 |
+|                      |       |            |           |           |            |       |         |
+| **Dictionary**           | **Miss**  |  **4.5532 ns** | **0.0789 ns** | **0.1107 ns** |  **4.5520 ns** |  **3.73** |    **0.38** |
+| FrozenDictionary     | Miss  |  4.9581 ns | 0.0303 ns | 0.0424 ns |  4.9480 ns |  4.06 |    0.40 |
+| ConcurrentDictionary | Miss  |  2.6110 ns | 0.0558 ns | 0.0818 ns |  2.6129 ns |  2.14 |    0.22 |
+| PerTypeFormatterScan | Miss  | 21.0745 ns | 0.0863 ns | 0.1265 ns | 21.0452 ns | 17.26 |    1.70 |
+| IfChain              | Miss  |  1.2322 ns | 0.0770 ns | 0.1129 ns |  1.2606 ns |  1.01 |    0.13 |

@@ -266,23 +266,17 @@ namespace JsonSrcGen
         }
 
         // Converter spans point into a thread-static builder. Copy them before the first await.
+        // Leave Content-Length unset: large responses stalled on Windows loopback (Benchmarks.AspNetCore/README.md, Kestrel suite).
         static void Write(global::Microsoft.AspNetCore.Http.HttpResponse response, global::System.ReadOnlySpan<byte> json)
         {
-            SetLength(response, json.Length);
             response.BodyWriter.Write(json);
         }
 
         static void Write(global::Microsoft.AspNetCore.Http.HttpResponse response, global::System.ReadOnlySpan<char> json, global::System.Text.Encoding encoding)
         {
             int length = encoding.GetByteCount(json);
-            SetLength(response, length);
             var writer = response.BodyWriter;
             writer.Advance(encoding.GetBytes(json, writer.GetSpan(length)));
-        }
-
-        static void SetLength(global::Microsoft.AspNetCore.Http.HttpResponse response, int length)
-        {
-            if (!response.HasStarted && response.ContentLength == null) response.ContentLength = length;
         }
     }
 }

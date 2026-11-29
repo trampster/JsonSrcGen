@@ -7,6 +7,9 @@ namespace Benchmarks.AspNetCore
     public class Item
     {
         public int Id { get; set; }
+        // Renamed on the wire for both serializers, so every host must honour the same attribute.
+        [JsonSrcGen.JsonName("item_name")]
+        [System.Text.Json.Serialization.JsonPropertyName("item_name")]
         public string Name { get; set; }
         public double Price { get; set; }
         public bool Active { get; set; }
