@@ -136,8 +136,10 @@ namespace JsonSrcGen
 
         internal static int NextCapacity(int current, int required, long? declared)
         {
-            // Content-Length may cap growth, but must never cause it.
-            long growth = current == 0 ? global::System.Math.Max(2L * required, 16 * 1024) : 2L * current;
+            // Bound the initial allocation from Content-Length; grow only as more data arrives.
+            long growth = current != 0 ? 2L * current
+                : declared.HasValue ? 64 * 1024
+                : global::System.Math.Max(2L * required, 16 * 1024);
             long cap = global::System.Math.Min(declared ?? MaxArrayLength, MaxArrayLength);
             return (int)global::System.Math.Max(required, global::System.Math.Min(growth, cap));
         }
@@ -152,11 +154,8 @@ namespace JsonSrcGen
             byte[]? utf8 = null;
             try
             {
-                if (bytes.IsEmpty)
-                    return context.TreatEmptyInputAsDefaultValue
-                        ? global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(GetDefaultValueForType(context.ModelType))
-                        : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.NoValue();
-                if (encoding.CodePage == global::System.Text.Encoding.UTF8.CodePage) return ParseUtf8(context, index, bytes);
+                if (bytes.IsEmpty || encoding.CodePage == global::System.Text.Encoding.UTF8.CodePage)
+                    return ParseUtf8(context, index, bytes);
 
                 chars = global::System.Buffers.ArrayPool<char>.Shared.Rent(encoding.GetCharCount(bytes));
                 var decoded = chars.AsSpan(0, encoding.GetChars(bytes, chars));
@@ -169,7 +168,14 @@ namespace JsonSrcGen
                     return ParseUtf8(context, index, utf8.AsSpan(0, global::System.Text.Encoding.UTF8.GetBytes(decoded, utf8)));
                 }
             }
-            catch (global::System.Exception e) when (!(e is global::System.OperationCanceledException))
+            catch (global::System.Exception e) when (
+                e is global::JsonSrcGen.InvalidJsonException ||
+                e is global::System.FormatException ||
+                e is global::System.Text.Json.JsonException ||
+                e is global::System.ArgumentException ||
+                e is global::System.IndexOutOfRangeException ||
+                e is global::System.OverflowException ||
+                e is global::System.InvalidCastException)
             {
                 context.ModelState.TryAddModelError(context.ModelName, "The JSON request body is invalid.");
                 return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Failure();
@@ -185,7 +191,16 @@ namespace JsonSrcGen
         global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult ParseUtf8(global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterContext context, int index, global::System.ReadOnlySpan<byte> bytes)
         {
             if (bytes.StartsWith(global::System.Text.Encoding.UTF8.Preamble)) bytes = bytes.Slice(global::System.Text.Encoding.UTF8.Preamble.Length);
-            return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(global::JsonSrcGen.JsonSrcGenMvcDispatch.Read(index, context.ModelType, bytes, Options));
+            bytes = global::JsonSrcGen.JsonSrcGenMvcDispatch.TrimLeadingWhitespace(bytes);
+            if (bytes.IsEmpty)
+                return context.TreatEmptyInputAsDefaultValue
+                    ? global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(GetDefaultValueForType(context.ModelType))
+                    : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.NoValue();
+
+            var model = global::JsonSrcGen.JsonSrcGenMvcDispatch.Read(index, context.ModelType, bytes, Options);
+            return model == null && !context.TreatEmptyInputAsDefaultValue
+                ? global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.NoValue()
+                : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(model);
         }
     }
 
@@ -286,9 +301,15 @@ namespace JsonSrcGen
             while (reader.Read()) { } // Enforces grammar, depth and a single top-level value.
         }
 
+        internal static global::System.ReadOnlySpan<byte> TrimLeadingWhitespace(global::System.ReadOnlySpan<byte> json)
+        {
+            int start = 0;
+            while (start < json.Length && IsWhitespace(json[start])) start++;
+            return json.Slice(start);
+        }
+
         internal static object? Read(int index, global::System.Type modelType, global::System.ReadOnlySpan<byte> json, global::JsonSrcGen.JsonSrcGenFormatterOptions options)
         {
-            while (!json.IsEmpty && IsWhitespace(json[0])) json = json.Slice(1);
             if (options.ValidateJson) ValidateDocument(json, options.MaxDepth);
             switch (index)
             {

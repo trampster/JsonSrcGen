@@ -44,7 +44,7 @@ The formatters use generated converters for known root types: `[Json]` classes a
 
 MVC uses System.Text.Json by default for both input and output when a root contains a recursive model. This includes indirect cycles between models and roots such as `List<Node>` when `Node` has a `Node` property. The generated converter’s nested-object parsing is not depth-safe for untrusted input: even a shallow JSON document can exhaust the call stack. This is also a known limitation of using the converter directly. Do not call its `FromJson` methods on untrusted input for recursive models; use System.Text.Json instead.
 
-For output, the formatter prefers a known runtime type over the declared type. Types it cannot handle, such as MVC’s `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json). The output formatter reuses a thread-static builder that retains enough buffer capacity for the largest response it has serialized on that thread. The formatter does not set `Content-Length`.
+For output, the formatter prefers a known runtime type over the declared type. Types it cannot handle, such as MVC’s `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json). The formatter does not set `Content-Length`.
 
 In a file that imports both `using JsonSrcGen;` and `using System.Text.Json.Serialization;`, `[Json]` is ambiguous (CS0104) with `System.Text.Json.Serialization.JsonAttribute`; use `[JsonSrcGen.Json]` or an alias.
 
@@ -69,9 +69,25 @@ With `ValidateJson` off, the checks depend on the root type:
 - Container roots check for the expected opening and closing delimiters at the first and last non-whitespace positions, or for the literal `null`. That check does not validate the entire grammar or reject all trailing values: a trailing value that ends with the same closing delimiter can pass.
 - `[Json]` classes and structs check that only whitespace remains after the converter reads the value. This does not validate the interior; for example, a model with an integer `Id` property may accept `{"Id":notanumber}`.
 
-The input formatter parses one contiguous buffer per request body. A complete, single-segment read is parsed in place; otherwise the formatter rents a buffer and grows it with the bytes received, not the declared `Content-Length`. UTF-16 input uses additional pooled buffers for transcoding. Set Kestrel’s `MaxRequestBodySize` to an appropriate limit for your endpoints and expected concurrency.
-
 Parse errors become MVC model errors with the message “The JSON request body is invalid.” With `[ApiController]`, invalid model state produces HTTP 400 by default. The response does not echo the converter exception or request text. Internally, the existing converter can construct an `InvalidJsonException` message from the remaining body, so an invalid request can still allocate O(body size) for that message.
+
+#### Known differences from System.Text.Json
+
+These behaviors come from the existing JsonSrcGen converter; the MVC feature does not change them. Compared with MVC’s default System.Text.Json settings:
+
+- For an integer `Id` property, `{"Id":1e2}` binds `Id` to `1`, even with `ValidateJson` enabled. System.Text.Json rejects exponent notation for this integer property.
+- A string value for an unknown property can cause valid JSON to return HTTP 400, even with `ValidateJson` enabled. For example, the converter can misread an unmatched brace or an escaped quote followed by a comma when skipping that property.
+- By default the converter may accept invalid escapes such as `\x` in a string or a trailing comma in an array. `ValidateJson` rejects these.
+
+Enable `ValidateJson` to check the JSON grammar of untrusted requests. It does not fix integer binding or change how the converter skips unknown properties. Use System.Text.Json where you need its binding behavior.
+
+### Buffering and memory limits
+
+The input formatter needs the entire request body in a contiguous buffer before parsing. A complete, single-segment read is parsed in place; otherwise the formatter rents a buffer. A known `Content-Length` can size the initial rental up to 64 KiB, unless more bytes have already arrived. This is a cap on the initial size hint, not a request size limit. Subsequent growth follows the bytes received. An individual buffer may have roughly twice the capacity currently needed during growth. This is not a bound on total memory: `ArrayPool` can round up rental sizes, both buffers coexist during a copy, and UTF-16 input needs additional pooled buffers for transcoding.
+
+The output formatter builds the entire response before writing it. The converter’s pre-existing thread-static builders retain their peak capacity on each thread for its lifetime, which can be as long as the process lifetime. Large requests and responses can therefore have a lasting effect on memory usage.
+
+Set Kestrel’s `MaxRequestBodySize` and limit the number of concurrent requests that can buffer large bodies. Choose both limits together to fit your memory budget.
 
 
 # Supported Types

@@ -22,6 +22,16 @@ namespace AspNetCoreTests
     }
 
     [Json]
+    public class ThrowingItem
+    {
+        public int Value
+        {
+            get => 0;
+            set => throw new System.InvalidOperationException("Application setter failed.");
+        }
+    }
+
+    [Json]
     public class Outer
     {
         [JsonName("the_inner")]
@@ -248,9 +258,15 @@ namespace AspNetCoreTests
         public ContentResult EmptyAllow([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] Item? value) =>
             Content(value == null ? "null" : "set");
 
-        [HttpPost("empty-disallow")]
-        public ContentResult EmptyDisallow([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] Item? value) =>
+#nullable disable
+        [HttpPost("oblivious-item")]
+        public ContentResult ObliviousItem([FromBody] Item value) =>
             Content(value == null ? "null" : "set");
+
+        [HttpPost("empty-disallow")]
+        public ContentResult EmptyDisallow([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] Item value) =>
+            Content(value == null ? "null" : "set");
+#nullable restore
 
         [HttpPost("unknown")] public Unknown EchoUnknown(Unknown value) => value;
 

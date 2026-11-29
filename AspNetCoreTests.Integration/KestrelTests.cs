@@ -333,6 +333,8 @@ namespace AspNetCoreTests.Integration
                 long after = GC.GetTotalMemory(forceFullCollection: true);
                 long growth = after - before;
                 TestContext.Out.WriteLine($"{connections} stalled uploads declaring {declared:N0} bytes each: GC.GetTotalMemory grew {growth:N0} bytes ({growth / connections:N0} bytes/connection); declared total {(long)connections * declared:N0}");
+                // Expect about 3.1 MiB of formatter buffers (50 x 64 KiB), plus Kestrel overhead,
+                // rather than about 48 MiB from renting against each full declared length.
                 Assert.That(growth, Is.LessThan(10L * 1024 * 1024));
             }
             finally

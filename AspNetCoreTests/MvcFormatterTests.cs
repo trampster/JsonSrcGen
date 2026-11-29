@@ -366,10 +366,15 @@ namespace AspNetCoreTests
             Assert.That(r.Text(), Does.Not.Contain(bodyMarker));
         }
 
-        [TestCase(0, 1, long.MaxValue, 16384)] // The header alone cannot cause a large first rent.
+        [TestCase(0, 1, 24000L, 24000)]
+        [TestCase(0, 1, long.MaxValue, 65536)] // The header alone cannot cause a large first rent.
+        [TestCase(0, 70000, 1000000L, 70000)] // First read already exceeds the initial size.
+        [TestCase(0, 1, null, 16384)]
         [TestCase(0, 20000, null, 40000)]
-        [TestCase(16384, 16385, 24000L, 24000)] // Don't double past a known end.
-        [TestCase(16384, 40000, 24000L, 40000)] // Received bytes take precedence over the hint.
+        [TestCase(65536, 65537, 100000L, 100000)] // Don't double past a known end.
+        [TestCase(65536, 65537, 1000000L, 131072)]
+        [TestCase(65536, 65537, null, 131072)]
+        [TestCase(65536, 90000, 80000L, 90000)] // Received bytes take precedence over the hint.
         public void BodyBuffer_GrowsWithReceivedData(int current, int received, long? declared, int expected)
         {
             Assert.That(JsonSrcGenInputFormatter.NextCapacity(current, received, declared), Is.EqualTo(expected));
@@ -416,7 +421,58 @@ namespace AspNetCoreTests
             Assert.That(r.Bytes, Is.Empty);
         }
 
+        [TestCase("oblivious-item", "null")]
+        [TestCase("empty-disallow", "null")]
+        [TestCase("oblivious-item", " \t\r\n")]
+        [TestCase("empty-disallow", " \t\r\n")]
+        public async Task RequiredBody_NullOrWhitespace_ReturnsMissingBodyError(string route, string json)
+        {
+            var r = await Post("/api/" + route, json);
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), r.Text());
+            Assert.That(r.Json().GetProperty("errors").EnumerateObject().SelectMany(e => e.Value.EnumerateArray()).Select(v => v.GetString()),
+                Does.Contain("A non-empty request body is required."));
+        }
+
+        [Test]
+        public void UnexpectedModelSetterException_Propagates()
+        {
+            var ex = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            {
+                await ReadInput(typeof(ThrowingItem), Utf8.GetBytes("{\"Value\":1}"), Utf8, false, false);
+            });
+            Assert.That(ex!.Message, Is.EqualTo("Application setter failed."));
+        }
+
+        static async Task<InputFormatterResult> ReadInput(Type type, byte[] body, Encoding encoding, bool allowEmpty, bool validateJson)
+        {
+            var http = new DefaultHttpContext();
+            using var stream = new MemoryStream(body);
+            http.Request.Body = stream;
+            http.Request.ContentLength = body.Length;
+            var metadata = new EmptyModelMetadataProvider().GetMetadataForType(type);
+            var context = new InputFormatterContext(http, "m", new ModelStateDictionary(), metadata, (s, e) => new StreamReader(s, e), allowEmpty);
+            return await new JsonSrcGenInputFormatter(new JsonSrcGenFormatterOptions { ValidateJson = validateJson })
+                .ReadRequestBodyAsync(context, encoding);
+        }
+
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public async Task Whitespace_MatchesEmptyBody_ForValueTypes(bool utf16, bool allowEmpty)
+        {
+            var encoding = utf16 ? Encoding.Unicode : Encoding.UTF8;
+            var body = encoding.GetPreamble().Concat(encoding.GetBytes(" \t\r\n")).ToArray();
+            var empty = await ReadInput(typeof(int), Array.Empty<byte>(), encoding, allowEmpty, true);
+            var whitespace = await ReadInput(typeof(int), body, encoding, allowEmpty, true);
+            Assert.That(whitespace.HasError, Is.False);
+            Assert.That(whitespace.IsModelSet, Is.EqualTo(empty.IsModelSet).And.EqualTo(allowEmpty));
+            Assert.That(whitespace.Model, Is.EqualTo(empty.Model));
+            if (allowEmpty) Assert.That(whitespace.Model, Is.EqualTo(0));
+        }
+
         [TestCase("null", "null")]
+        [TestCase(" \t\r\n", "null")]
         [TestCase("{\"Id\":1}", "set")]
         public async Task NullableBody(string json, string expected)
         {

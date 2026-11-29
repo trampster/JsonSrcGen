@@ -1,0 +1,2346 @@
+
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+
+namespace JsonSrcGen
+{
+#nullable enable
+    public class JsonConverter
+    {
+        [ThreadStatic]
+        static JsonStringBuilder? Builder;
+
+        [ThreadStatic]
+        static JsonUtf8Builder? Utf8Builder;
+        public ReadOnlySpan<char> ToJson(List<Sample.Person> value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            var list0 = value;
+            if(list0 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append("[");
+                for(int index = 0; index < value.Count-1; index++)
+                {
+                    if(list0[index] == null)
+                    {
+                        builder.Append("null");
+                    }
+                    else
+                    {
+                        ToJson(list0[index], builder);
+                    }
+                    builder.Append(",");
+                }
+                if(value.Count > 0)
+                {
+                    if(list0[value.Count-1] == null)
+                    {
+                        builder.Append("null");
+                    }
+                    else
+                    {
+                        ToJson(list0[value.Count-1], builder);
+                    }
+                }
+                builder.Append("]");
+            }
+            return builder.AsSpan();
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(List<Sample.Person> value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            var list1 = value;
+            if(list1 == null)
+            {
+                builder.AppendUtf8Literal0();
+            }
+            else
+            {
+                builder.AppendUtf8Literal1();
+                for(int index = 0; index < value.Count-1; index++)
+                {
+                    if(list1[index] == null)
+                    {
+                        builder.AppendUtf8Literal0();
+                    }
+                    else
+                    {
+                        ToJson(list1[index], builder);
+                    }
+                    builder.AppendUtf8Literal2();
+                }
+                if(value.Count > 0)
+                {
+                    if(list1[value.Count-1] == null)
+                    {
+                        builder.AppendUtf8Literal0();
+                    }
+                    else
+                    {
+                        ToJson(list1[value.Count-1], builder);
+                    }
+                }
+                builder.AppendUtf8Literal3();
+            }
+            return builder.AsSpan();
+        }
+        public List<Sample.Person?>? FromJson(List<Sample.Person?>? value, ReadOnlySpan<char> json)
+        {
+            json = json.SkipWhitespaceTo('[', 'n', out char found0);
+            if(found0 == 'n')
+            {
+                json = json.Slice(3);
+                value = null;
+            }
+            else
+            {
+                if(value == null)
+                {
+                    value = new List<Sample.Person?>();
+                }
+                else
+                {
+                    value.Clear();
+                }
+                while(true)
+                {
+                    if(json[0] == ']')
+                    {
+                        json = json.Slice(1);
+                        break;
+                    }
+                    json = json.SkipWhitespace();
+                    if(json[0] == 'n')
+                    {
+                        value.Add(null);
+                        json = json.Slice(4);
+                    }
+                    else
+                    {
+                        var value2 = new Sample.Person();
+                        value.Add(value2);
+                        json = FromJson(value2, json);
+                    }
+                    json = json.SkipWhitespace();
+                    switch (json[0])
+                    {
+                        case ',':
+                            json = json.Slice(1);
+                            continue;
+                        case ']':
+                            json = json.Slice(1);
+                            break;
+                        default:
+                            throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '{json[0]}'", json);
+                    }
+                    break;
+                }
+            }
+            return value;
+        }
+        public List<Sample.Person?>? FromJson(List<Sample.Person?>? value, ReadOnlySpan<byte> json)
+        {
+            json = json.SkipWhitespaceTo('[', 'n', out char found3);
+            if(found3 == 'n')
+            {
+                json = json.Slice(3);
+                value = null;
+            }
+            else
+            {
+                if(value == null)
+                {
+                    value = new List<Sample.Person?>();
+                }
+                else
+                {
+                    value.Clear();
+                }
+                while(true)
+                {
+                    if(json[0] == ']')
+                    {
+                        json = json.Slice(1);
+                        break;
+                    }
+                    json = json.SkipWhitespace();
+                    if(json[0] == 'n')
+                    {
+                        value.Add(null);
+                        json = json.Slice(4);
+                    }
+                    else
+                    {
+                        var value5 = new Sample.Person();
+                        value.Add(value5);
+                        json = FromJson(value5, json);
+                    }
+                    json = json.SkipWhitespace();
+                    switch (json[0])
+                    {
+                        case (byte)',':
+                            json = json.Slice(1);
+                            continue;
+                        case (byte)']':
+                            json = json.Slice(1);
+                            break;
+                        default:
+                            throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '{(byte)json[0]}'", Encoding.UTF8.GetString(json));
+                    }
+                    break;
+                }
+            }
+            return value;
+        }
+        public ReadOnlySpan<char> ToJson(Sample.Address[] value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            var list0 = value;
+            if(list0 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append("[");
+                for(int index = 0; index < value.Length-1; index++)
+                {
+                        if(list0[index] == null)
+                        {
+                            builder.Append("null");
+                        }
+                        else
+                        {
+                            ToJson(list0[index], builder);
+                        }
+                    builder.Append(",");
+                }
+                if(value.Length > 0)
+                {
+                    if(list0[value.Length-1] == null)
+                    {
+                        builder.Append("null");
+                    }
+                    else
+                    {
+                        ToJson(list0[value.Length-1], builder);
+                    }
+                }
+                builder.Append("]");
+            }
+            return builder.AsSpan();
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(Sample.Address[] value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            var list1 = value;
+            if(list1 == null)
+            {
+                builder.AppendUtf8Literal0();
+            }
+            else
+            {
+                builder.AppendUtf8Literal1();
+                for(int index = 0; index < value.Length-1; index++)
+                {
+                        if(list1[index] == null)
+                        {
+                            builder.AppendUtf8Literal0();
+                        }
+                        else
+                        {
+                            ToJson(list1[index], builder);
+                        }
+                    builder.AppendUtf8Literal2();
+                }
+                if(value.Length > 0)
+                {
+                    if(list1[value.Length-1] == null)
+                    {
+                        builder.AppendUtf8Literal0();
+                    }
+                    else
+                    {
+                        ToJson(list1[value.Length-1], builder);
+                    }
+                }
+                builder.AppendUtf8Literal3();
+            }
+            return builder.AsSpan();
+        }
+        public Sample.Address?[]? FromJson(Sample.Address?[]? value, ReadOnlySpan<char> json)
+        {
+            var listBuilder7 = _listBuilder6;
+            if(listBuilder7 == null)
+            {
+                listBuilder7 = new List<Sample.Address?>();
+                _listBuilder6 = listBuilder7;
+            }
+            listBuilder7.Clear();
+            json = json.SkipWhitespaceTo('[', 'n', out char found8);
+            if(found8 == 'n')
+            {
+                json = json.Slice(3);
+                listBuilder7 = null;
+            }
+            else
+            {
+                listBuilder7.Clear();
+                while(true)
+                {
+                    if(json[0] == ']')
+                    {
+                        json = json.Slice(1);
+                        break;
+                    }
+                    json = json.SkipWhitespace();
+                    if(json[0] == 'n')
+                    {
+                        listBuilder7.Add(null);
+                        json = json.Slice(4);
+                    }
+                    else
+                    {
+                        var value10 = new Sample.Address();
+                        listBuilder7.Add(value10);
+                        json = FromJson(value10, json);
+                    }
+                    json = json.SkipWhitespace();
+                    switch (json[0])
+                    {
+                        case ',':
+                            json = json.Slice(1);
+                            continue;
+                        case ']':
+                            json = json.Slice(1);
+                            break;
+                        default:
+                            throw new InvalidJsonException($"Unexpected character while parsing array Expected ',' or ']' but got '{json[0]}'", json);
+                    }
+                    break;
+                }
+            }
+            if(listBuilder7 == null)
+            {
+                value = null;
+            }
+            else
+            {
+                Sample.Address?[] array11;
+                if(listBuilder7.Count == value?.Length)
+                {
+                    array11 = value;
+                }
+                else
+                {
+                    array11 = new Sample.Address[listBuilder7.Count];
+                }
+                for(int index = 0; index < array11.Length; index++)
+                {
+                    array11[index] = listBuilder7[index];
+                }
+                value = array11;
+            }
+            return value;
+        }
+        public Sample.Address?[]? FromJson(Sample.Address?[]? value, ReadOnlySpan<byte> json)
+        {
+            var listBuilder12 = _listBuilder6;
+            if(listBuilder12 == null)
+            {
+                listBuilder12 = new List<Sample.Address?>();
+                _listBuilder6 = listBuilder12;
+            }
+            listBuilder12.Clear();
+            json = json.SkipWhitespaceTo('[', 'n', out char found13);
+            if(found13 == 'n')
+            {
+                json = json.Slice(3);
+                listBuilder12 = null;
+            }
+            else
+            {
+                listBuilder12.Clear();
+                while(true)
+                {
+                    if(json[0] == ']')
+                    {
+                        json = json.Slice(1);
+                        break;
+                    }
+                    json = json.SkipWhitespace();
+                    if(json[0] == 'n')
+                    {
+                        listBuilder12.Add(null);
+                        json = json.Slice(4);
+                    }
+                    else
+                    {
+                        var value15 = new Sample.Address();
+                        listBuilder12.Add(value15);
+                        json = FromJson(value15, json);
+                    }
+                    json = json.SkipWhitespace();
+                    switch (json[0])
+                    {
+                        case (byte)',':
+                            json = json.Slice(1);
+                            continue;
+                        case (byte)']':
+                            json = json.Slice(1);
+                            break;
+                        default:
+                            throw new InvalidJsonException($"Unexpected character while parsing array Expected ',' or ']' but got '{(byte)json[0]}'", Encoding.UTF8.GetString(json));
+                    }
+                    break;
+                }
+            }
+            if(listBuilder12 == null)
+            {
+                value = null;
+            }
+            else
+            {
+                Sample.Address?[] array16;
+                if(listBuilder12.Count == value?.Length)
+                {
+                    array16 = value;
+                }
+                else
+                {
+                    array16 = new Sample.Address[listBuilder12.Count];
+                }
+                for(int index = 0; index < array16.Length; index++)
+                {
+                    array16[index] = listBuilder12[index];
+                }
+                value = array16;
+            }
+            return value;
+        }
+        public ReadOnlySpan<char> ToJson(Dictionary<System.String,System.Int32> value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            var list17 = value;
+            if(list17 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append("{");
+                bool isFirst = true;
+                foreach(var pair in list17)
+                {
+                if(!isFirst)
+                    {
+                        builder.Append(",");
+                    }
+                    isFirst = false;
+                    builder.Append("\"");
+                    builder.Append(pair.Key);
+                    builder.Append("\":");
+                    builder.Append(pair.Value);
+                }
+                builder.Append("}");
+            }
+            return builder.AsSpan();
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(Dictionary<System.String,System.Int32> value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            var list18 = value;
+            if(list18 == null)
+            {
+                builder.AppendUtf8Literal0();
+            }
+            else
+            {
+                builder.AppendUtf8Literal4();
+                bool isFirst = true;
+                foreach(var pair in list18)
+                {
+                if(!isFirst)
+                    {
+                        builder.AppendUtf8Literal2();
+                    }
+                    isFirst = false;
+                    builder.AppendUtf8Literal5();
+                    builder.Append(pair.Key);
+                    builder.AppendUtf8Literal6();
+                    builder.Append(pair.Value);
+                }
+                builder.AppendUtf8Literal7();
+            }
+            return builder.AsSpan();
+        }
+        public Dictionary<System.String, System.Int32>? FromJson(Dictionary<System.String, System.Int32>? value, ReadOnlySpan<char> json)
+        {
+            json = json.SkipWhitespaceTo('{', 'n', out char found19);
+            if(found19 == 'n')
+            {
+                json = json.Slice(3);
+                value = null;
+            }
+            else
+            {
+                if(value == null)
+                {
+                    value = new Dictionary<System.String,System.Int32>();
+                }
+                else
+                {
+                    value.Clear();
+                }
+                while(true)
+                {
+                    json = json.SkipWhitespace();
+                    if(json[0] == '}')
+                    {
+                        json = json.Slice(1);
+                        break;
+                    }
+                    json = json.Read(out string? key);
+                    if(key == null)
+                    {
+                        throw new InvalidJsonException("Dictionary key cannot be null", json);
+                    }
+                    json = json.SkipToColon();
+                    json = json.Read(out Int32 property20Value);
+                    value.Add(key, property20Value);
+                    json = json.SkipWhitespace();
+                    switch (json[0])
+                    {
+                        case ',':
+                            json = json.Slice(1);
+                            continue;
+                        case '}':
+                            json = json.Slice(1);
+                            break;
+                        default:
+                            throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '{json[0]}'", json);
+                    }
+                    break;
+                }
+            }
+            return value;
+        }
+        public Dictionary<System.String, System.Int32>? FromJson(Dictionary<System.String, System.Int32>? value, ReadOnlySpan<byte> json)
+        {
+            json = json.SkipWhitespaceTo('{', 'n', out char found21);
+            if(found21 == 'n')
+            {
+                json = json.Slice(3);
+                value = null;
+            }
+            else
+            {
+                if(value == null)
+                {
+                    value = new Dictionary<System.String,System.Int32>();
+                }
+                else
+                {
+                    value.Clear();
+                }
+                while(true)
+                {
+                    json = json.SkipWhitespace();
+                    if(json[0] == '}')
+                    {
+                        json = json.Slice(1);
+                        break;
+                    }
+                    json = json.Read(out string? key);
+                    if(key == null)
+                    {
+                        throw new InvalidJsonException("Dictionary key cannot be null", Encoding.UTF8.GetString(json));
+                    }
+                    json = json.SkipToColon();
+                    json = json.Read(out Int32 property22Value);
+                    value.Add(key, property22Value);
+                    json = json.SkipWhitespace();
+                    switch (json[0])
+                    {
+                        case (byte)',':
+                            json = json.Slice(1);
+                            continue;
+                        case (byte)'}':
+                            json = json.Slice(1);
+                            break;
+                        default:
+                            throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '(byte){json[0]}'", Encoding.UTF8.GetString(json));
+                    }
+                    break;
+                }
+            }
+            return value;
+        }
+        public ReadOnlySpan<char> ToJson(Sample.Person value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            ToJson(value, builder);
+            return builder.AsSpan();
+        }
+        public void ToJson(Sample.Person value, JsonStringBuilder builder)
+        {
+            builder.Append("{\"Age\":");
+            builder.Append(value.Age);
+            builder.Append(",\"Born\":");
+            builder.AppendDate(value.Born);
+            builder.Append(",\"Counts\":");
+            var list23 = value.Counts;
+            if(list23 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append("{");
+                bool isFirst = true;
+                foreach(var pair in list23)
+                {
+                if(!isFirst)
+                    {
+                        builder.Append(",");
+                    }
+                    isFirst = false;
+                    builder.Append("\"");
+                    builder.Append(pair.Key);
+                    builder.Append("\":");
+                    builder.Append(pair.Value);
+                }
+                builder.Append("}");
+            }
+            if(value.FirstName == null)
+            {
+                builder.Append(",\"first_name\":null");
+            }
+            else
+            {
+                builder.Append(",\"first_name\":\"");
+                builder.AppendEscaped(value.FirstName);
+                builder.Append("\"");
+            }
+            builder.Append(",\"Height\":");
+            var listValue24 = value.Height;
+            if(listValue24 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append(listValue24.Value);
+            }
+            if(value.Home == null)
+            {
+                builder.Append(",\"Home\":null");
+            }
+            else
+            {
+                builder.Append(",\"Home\":");
+                ToJson(value.Home, builder);
+            }
+            builder.Append(",\"IsActive\":");
+            builder.Append(value.IsActive ? "true" : "false");
+            builder.Append(",\"Tags\":");
+            var list2 = value.Tags;
+            if(list2 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append("[");
+                for(int index = 0; index < value.Tags.Count-1; index++)
+                {
+                    if(list2[index] == null)
+                    {
+                        builder.Append("null");
+                    }
+                    else
+                    {
+                        builder.Append("\"");
+                        builder.AppendEscaped(list2[index]);
+                        builder.Append("\"");
+                    }
+                    builder.Append(",");
+                }
+                if(value.Tags.Count > 0)
+                {
+                    if(list2[value.Tags.Count-1] == null)
+                    {
+                        builder.Append("null");
+                    }
+                    else
+                    {
+                        builder.Append("\"");
+                        builder.AppendEscaped(list2[value.Tags.Count-1]);
+                        builder.Append("\"");
+                    }
+                }
+                builder.Append("]");
+            }
+            builder.Append("}");
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(Sample.Person value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            ToJson(value, builder);
+            return builder.AsSpan();
+        }
+        public void ToJson(Sample.Person value, JsonUtf8Builder builder)
+        {
+            builder.AppendUtf8Literal8();
+            builder.Append(value.Age);
+            builder.AppendUtf8Literal9();
+            builder.AppendDate(value.Born);
+            builder.AppendUtf8Literal10();
+            var list25 = value.Counts;
+            if(list25 == null)
+            {
+                builder.AppendUtf8Literal0();
+            }
+            else
+            {
+                builder.AppendUtf8Literal4();
+                bool isFirst = true;
+                foreach(var pair in list25)
+                {
+                if(!isFirst)
+                    {
+                        builder.AppendUtf8Literal2();
+                    }
+                    isFirst = false;
+                    builder.AppendUtf8Literal5();
+                    builder.Append(pair.Key);
+                    builder.AppendUtf8Literal6();
+                    builder.Append(pair.Value);
+                }
+                builder.AppendUtf8Literal7();
+            }
+            if(value.FirstName == null)
+            {
+                builder.AppendUtf8Literal11();
+            }
+            else
+            {
+                builder.AppendUtf8Literal12();
+                builder.AppendEscaped(value.FirstName);
+                builder.AppendUtf8Literal5();
+            }
+            builder.AppendUtf8Literal13();
+            var listValue26 = value.Height;
+            if(listValue26 == null)
+            {
+                builder.Append("null");
+            }
+            else
+            {
+                builder.Append(listValue26.Value);
+            }
+            if(value.Home == null)
+            {
+                builder.AppendUtf8Literal14();
+            }
+            else
+            {
+                builder.AppendUtf8Literal15();
+                ToJson(value.Home, builder);
+            }
+            builder.AppendUtf8Literal16();
+            builder.Append(value.IsActive ? "true" : "false");
+            builder.AppendUtf8Literal17();
+            var list3 = value.Tags;
+            if(list3 == null)
+            {
+                builder.AppendUtf8Literal0();
+            }
+            else
+            {
+                builder.AppendUtf8Literal1();
+                for(int index = 0; index < value.Tags.Count-1; index++)
+                {
+                    if(list3[index] == null)
+                    {
+                        builder.AppendUtf8Literal0();
+                    }
+                    else
+                    {
+                        builder.AppendUtf8Literal5();
+                        builder.AppendEscaped(list3[index]);
+                        builder.AppendUtf8Literal5();
+                    }
+                    builder.AppendUtf8Literal2();
+                }
+                if(value.Tags.Count > 0)
+                {
+                    if(list3[value.Tags.Count-1] == null)
+                    {
+                        builder.AppendUtf8Literal0();
+                    }
+                    else
+                    {
+                        builder.AppendUtf8Literal5();
+                        builder.AppendEscaped(list3[value.Tags.Count-1]);
+                        builder.AppendUtf8Literal5();
+                    }
+                }
+                builder.AppendUtf8Literal3();
+            }
+            builder.AppendUtf8Literal7();
+        }
+        public ReadOnlySpan<char> FromJson(Sample.Person value, ReadOnlySpan<char> json)
+        {
+            json = json.SkipToOpenCurlyBracket();
+            while(true)
+            {
+                int jsonIndex = 0;
+                for (; jsonIndex < json.Length; jsonIndex++)
+                {
+                    switch (json[jsonIndex])
+                    {
+                        case '"':
+                            jsonIndex++;
+                            goto after;
+                        case '}':
+                            return json.Slice(jsonIndex + 1);
+                        default:
+                            continue;
+                    }
+                }
+                throw new InvalidJsonException($"Unexpected character! expected '}}' or '\"' but got '{json[jsonIndex]}'", json);
+                after:
+                json = json.Slice(jsonIndex);
+                var propertyName = json.ReadToQuote();
+                json = json.Slice(propertyName.Length + 1);
+                json = json.SkipToColon();
+                switch(propertyName[6 % propertyName.Length] % 13)
+                {
+                    case 0:
+                        if(!propertyName.EqualsString("Age"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Int32 property27Value);
+                        value.Age = property27Value;
+                        break;
+                    case 1:
+                        if(!propertyName.EqualsString("IsActive"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out bool property28Value);
+                        value.IsActive = property28Value;
+                        break;
+                    case 2:
+                        if(!propertyName.EqualsString("Counts"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.SkipWhitespaceTo('{', 'n', out char found29);
+                        if(found29 == 'n')
+                        {
+                            json = json.Slice(3);
+                            value.Counts = null;
+                        }
+                        else
+                        {
+                            if(value.Counts == null)
+                            {
+                                value.Counts = new Dictionary<System.String,System.Int32>();
+                            }
+                            else
+                            {
+                                value.Counts.Clear();
+                            }
+                            while(true)
+                            {
+                                json = json.SkipWhitespace();
+                                if(json[0] == '}')
+                                {
+                                    json = json.Slice(1);
+                                    break;
+                                }
+                                json = json.Read(out string? key);
+                                if(key == null)
+                                {
+                                    throw new InvalidJsonException("Dictionary key cannot be null", json);
+                                }
+                                json = json.SkipToColon();
+                                json = json.Read(out Int32 property30Value);
+                                value.Counts.Add(key, property30Value);
+                                json = json.SkipWhitespace();
+                                switch (json[0])
+                                {
+                                    case ',':
+                                        json = json.Slice(1);
+                                        continue;
+                                    case '}':
+                                        json = json.Slice(1);
+                                        break;
+                                    default:
+                                        throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '{json[0]}'", json);
+                                }
+                                break;
+                            }
+                        }
+                        break;
+                    case 5:
+                        if(!propertyName.EqualsString("Home"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.SkipWhitespace();
+                        if(json[0] == 'n')
+                        {
+                            value.Home = null;
+                            json = json.Slice(4);
+                        }
+                        else
+                        {
+                            if(value.Home == null)
+                            {
+                                value.Home = new Sample.Address();
+                            }
+                            json = FromJson(value.Home, json);
+                        }
+                        break;
+                    case 6:
+                        if(!propertyName.EqualsString("first_name"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out string? property32Value);
+                        value.FirstName = property32Value;
+                        break;
+                    case 7:
+                        if(!propertyName.EqualsString("Height"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Double? property33Value);
+                        value.Height = property33Value;
+                        break;
+                    case 10:
+                        if(!propertyName.EqualsString("Born"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.ReadDateTime(out DateTime property34Value);
+                        value.Born = property34Value;
+                        break;
+                    case 12:
+                        if(!propertyName.EqualsString("Tags"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.SkipWhitespaceTo('[', 'n', out char found35);
+                        if(found35 == 'n')
+                        {
+                            json = json.Slice(3);
+                            value.Tags = null;
+                        }
+                        else
+                        {
+                            if(value.Tags == null)
+                            {
+                                value.Tags = new List<System.String?>();
+                            }
+                            else
+                            {
+                                value.Tags.Clear();
+                            }
+                            while(true)
+                            {
+                                if(json[0] == ']')
+                                {
+                                    json = json.Slice(1);
+                                    break;
+                                }
+                                json = json.Read(out string? property36Value);
+                                value.Tags.Add(property36Value);
+                                json = json.SkipWhitespace();
+                                switch (json[0])
+                                {
+                                    case ',':
+                                        json = json.Slice(1);
+                                        continue;
+                                    case ']':
+                                        json = json.Slice(1);
+                                        break;
+                                    default:
+                                        throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '{json[0]}'", json);
+                                }
+                                break;
+                            }
+                        }
+                        break;
+                    default:
+                        json = json.SkipProperty();
+                        break;
+                }
+            }
+        }
+        public ReadOnlySpan<byte> FromJson(Sample.Person value, ReadOnlySpan<byte> json)
+        {
+            json = json.SkipToOpenCurlyBracket();
+            while(true)
+            {
+                int jsonIndex = 0;
+                for (; jsonIndex < json.Length; jsonIndex++)
+                {
+                    switch (json[jsonIndex])
+                    {
+                        case (byte)'"':
+                            jsonIndex++;
+                            goto after;
+                        case (byte)'}':
+                            return json.Slice(jsonIndex + 1);
+                        default:
+                            continue;
+                    }
+                }
+                throw new InvalidJsonException($"Unexpected character! expected '}}' or '\"' but got '{(char)json[jsonIndex]}'", Encoding.UTF8.GetString(json));
+                after:
+                json = json.Slice(jsonIndex);
+                var propertyName = json.ReadToQuote();
+                json = json.Slice(propertyName.Length + 1);
+                json = json.SkipToColon();
+                switch(propertyName[6 % propertyName.Length] % 13)
+                {
+                    case 0:
+                        if(!propertyName.MatchesUtf8Literal0())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Int32 property37Value);
+                        value.Age = property37Value;
+                        break;
+                    case 1:
+                        if(!propertyName.MatchesUtf8Literal1())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out bool property38Value);
+                        value.IsActive = property38Value;
+                        break;
+                    case 2:
+                        if(!propertyName.MatchesUtf8Literal2())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.SkipWhitespaceTo('{', 'n', out char found39);
+                        if(found39 == 'n')
+                        {
+                            json = json.Slice(3);
+                            value.Counts = null;
+                        }
+                        else
+                        {
+                            if(value.Counts == null)
+                            {
+                                value.Counts = new Dictionary<System.String,System.Int32>();
+                            }
+                            else
+                            {
+                                value.Counts.Clear();
+                            }
+                            while(true)
+                            {
+                                json = json.SkipWhitespace();
+                                if(json[0] == '}')
+                                {
+                                    json = json.Slice(1);
+                                    break;
+                                }
+                                json = json.Read(out string? key);
+                                if(key == null)
+                                {
+                                    throw new InvalidJsonException("Dictionary key cannot be null", Encoding.UTF8.GetString(json));
+                                }
+                                json = json.SkipToColon();
+                                json = json.Read(out Int32 property40Value);
+                                value.Counts.Add(key, property40Value);
+                                json = json.SkipWhitespace();
+                                switch (json[0])
+                                {
+                                    case (byte)',':
+                                        json = json.Slice(1);
+                                        continue;
+                                    case (byte)'}':
+                                        json = json.Slice(1);
+                                        break;
+                                    default:
+                                        throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '(byte){json[0]}'", Encoding.UTF8.GetString(json));
+                                }
+                                break;
+                            }
+                        }
+                        break;
+                    case 5:
+                        if(!propertyName.MatchesUtf8Literal3())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.SkipWhitespace();
+                        if(json[0] == 'n')
+                        {
+                            value.Home = null;
+                            json = json.Slice(4);
+                        }
+                        else
+                        {
+                            if(value.Home == null)
+                            {
+                                value.Home = new Sample.Address();
+                            }
+                            json = FromJson(value.Home, json);
+                        }
+                        break;
+                    case 6:
+                        if(!propertyName.MatchesUtf8Literal4())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out string? property42Value);
+                        value.FirstName = property42Value;
+                        break;
+                    case 7:
+                        if(!propertyName.MatchesUtf8Literal5())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Double? property43Value);
+                        value.Height = property43Value;
+                        break;
+                    case 10:
+                        if(!propertyName.MatchesUtf8Literal6())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.ReadDateTime(out DateTime property44Value);
+                        value.Born = property44Value;
+                        break;
+                    case 12:
+                        if(!propertyName.MatchesUtf8Literal7())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.SkipWhitespaceTo('[', 'n', out char found45);
+                        if(found45 == 'n')
+                        {
+                            json = json.Slice(3);
+                            value.Tags = null;
+                        }
+                        else
+                        {
+                            if(value.Tags == null)
+                            {
+                                value.Tags = new List<System.String?>();
+                            }
+                            else
+                            {
+                                value.Tags.Clear();
+                            }
+                            while(true)
+                            {
+                                if(json[0] == ']')
+                                {
+                                    json = json.Slice(1);
+                                    break;
+                                }
+                                json = json.Read(out string? property46Value);
+                                value.Tags.Add(property46Value);
+                                json = json.SkipWhitespace();
+                                switch (json[0])
+                                {
+                                    case (byte)',':
+                                        json = json.Slice(1);
+                                        continue;
+                                    case (byte)']':
+                                        json = json.Slice(1);
+                                        break;
+                                    default:
+                                        throw new InvalidJsonException($"Unexpected character while parsing list Expected ',' or ']' but got '{(byte)json[0]}'", Encoding.UTF8.GetString(json));
+                                }
+                                break;
+                            }
+                        }
+                        break;
+                    default:
+                        json = json.SkipProperty();
+                        break;
+                }
+            }
+        }
+        public ReadOnlySpan<char> ToJson(Sample.Address value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            ToJson(value, builder);
+            return builder.AsSpan();
+        }
+        public void ToJson(Sample.Address value, JsonStringBuilder builder)
+        {
+            builder.Append("{");
+            if(value.City != null)
+            {
+                builder.Append("\"City\":\"");
+                builder.AppendEscaped(value.City);
+                builder.Append("\"");
+            }
+            if(value.Codes != null)
+            {
+                builder.Append(",\"Codes\":");
+                var list2 = value.Codes;
+                builder.Append("[");
+                for(int index = 0; index < value.Codes.Length-1; index++)
+                {
+                        builder.Append(list2[index]);
+                    builder.Append(",");
+                }
+                if(value.Codes.Length > 0)
+                {
+                    builder.Append(list2[value.Codes.Length-1]);
+                }
+                builder.Append("]");
+            }
+            if(value.Latitude != null)
+            {
+                builder.Append(",\"Latitude\":");
+                var listValue47 = value.Latitude;
+                builder.Append(listValue47.Value);
+            }
+            builder.Append("}");
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(Sample.Address value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            ToJson(value, builder);
+            return builder.AsSpan();
+        }
+        public void ToJson(Sample.Address value, JsonUtf8Builder builder)
+        {
+            builder.AppendUtf8Literal4();
+            if(value.City != null)
+            {
+                builder.AppendUtf8Literal18();
+                builder.AppendEscaped(value.City);
+                builder.AppendUtf8Literal5();
+            }
+            if(value.Codes != null)
+            {
+                builder.AppendUtf8Literal19();
+                var list3 = value.Codes;
+                builder.AppendUtf8Literal1();
+                for(int index = 0; index < value.Codes.Length-1; index++)
+                {
+                        builder.Append(list3[index]);
+                    builder.AppendUtf8Literal2();
+                }
+                if(value.Codes.Length > 0)
+                {
+                    builder.Append(list3[value.Codes.Length-1]);
+                }
+                builder.AppendUtf8Literal3();
+            }
+            if(value.Latitude != null)
+            {
+                builder.AppendUtf8Literal20();
+                var listValue48 = value.Latitude;
+                builder.Append(listValue48.Value);
+            }
+            builder.AppendUtf8Literal7();
+        }
+        public ReadOnlySpan<char> FromJson(Sample.Address value, ReadOnlySpan<char> json)
+        {
+            json = json.SkipToOpenCurlyBracket();
+            while(true)
+            {
+                int jsonIndex = 0;
+                for (; jsonIndex < json.Length; jsonIndex++)
+                {
+                    switch (json[jsonIndex])
+                    {
+                        case '"':
+                            jsonIndex++;
+                            goto after;
+                        case '}':
+                            return json.Slice(jsonIndex + 1);
+                        default:
+                            continue;
+                    }
+                }
+                throw new InvalidJsonException($"Unexpected character! expected '}}' or '\"' but got '{json[jsonIndex]}'", json);
+                after:
+                json = json.Slice(jsonIndex);
+                var propertyName = json.ReadToQuote();
+                json = json.Slice(propertyName.Length + 1);
+                json = json.SkipToColon();
+                switch(propertyName[3 % propertyName.Length] % 3)
+                {
+                    case 0:
+                        if(!propertyName.EqualsString("Latitude"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Decimal? property49Value);
+                        value.Latitude = property49Value;
+                        break;
+                    case 1:
+                        if(!propertyName.EqualsString("City"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out string? property50Value);
+                        value.City = property50Value;
+                        break;
+                    case 2:
+                        if(!propertyName.EqualsString("Codes"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        var listBuilder52 = _listBuilder51;
+                        if(listBuilder52 == null)
+                        {
+                            listBuilder52 = new List<System.Int32>();
+                            _listBuilder51 = listBuilder52;
+                        }
+                        listBuilder52.Clear();
+                        json = json.SkipWhitespaceTo('[', 'n', out char found53);
+                        if(found53 == 'n')
+                        {
+                            json = json.Slice(3);
+                            listBuilder52 = null;
+                        }
+                        else
+                        {
+                            listBuilder52.Clear();
+                            while(true)
+                            {
+                                if(json[0] == ']')
+                                {
+                                    json = json.Slice(1);
+                                    break;
+                                }
+                                json = json.Read(out Int32 property54Value);
+                                listBuilder52.Add(property54Value);
+                                json = json.SkipWhitespace();
+                                switch (json[0])
+                                {
+                                    case ',':
+                                        json = json.Slice(1);
+                                        continue;
+                                    case ']':
+                                        json = json.Slice(1);
+                                        break;
+                                    default:
+                                        throw new InvalidJsonException($"Unexpected character while parsing array Expected ',' or ']' but got '{json[0]}'", json);
+                                }
+                                break;
+                            }
+                        }
+                        if(listBuilder52 == null)
+                        {
+                            value.Codes = null;
+                        }
+                        else
+                        {
+                            System.Int32[] array55;
+                            if(listBuilder52.Count == value.Codes?.Length)
+                            {
+                                array55 = value.Codes;
+                            }
+                            else
+                            {
+                                array55 = new System.Int32[listBuilder52.Count];
+                            }
+                            for(int index = 0; index < array55.Length; index++)
+                            {
+                                array55[index] = listBuilder52[index];
+                            }
+                            value.Codes = array55;
+                        }
+                        break;
+                    default:
+                        json = json.SkipProperty();
+                        break;
+                }
+            }
+        }
+        public ReadOnlySpan<byte> FromJson(Sample.Address value, ReadOnlySpan<byte> json)
+        {
+            json = json.SkipToOpenCurlyBracket();
+            while(true)
+            {
+                int jsonIndex = 0;
+                for (; jsonIndex < json.Length; jsonIndex++)
+                {
+                    switch (json[jsonIndex])
+                    {
+                        case (byte)'"':
+                            jsonIndex++;
+                            goto after;
+                        case (byte)'}':
+                            return json.Slice(jsonIndex + 1);
+                        default:
+                            continue;
+                    }
+                }
+                throw new InvalidJsonException($"Unexpected character! expected '}}' or '\"' but got '{(char)json[jsonIndex]}'", Encoding.UTF8.GetString(json));
+                after:
+                json = json.Slice(jsonIndex);
+                var propertyName = json.ReadToQuote();
+                json = json.Slice(propertyName.Length + 1);
+                json = json.SkipToColon();
+                switch(propertyName[3 % propertyName.Length] % 3)
+                {
+                    case 0:
+                        if(!propertyName.MatchesUtf8Literal8())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Decimal? property56Value);
+                        value.Latitude = property56Value;
+                        break;
+                    case 1:
+                        if(!propertyName.MatchesUtf8Literal9())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out string? property57Value);
+                        value.City = property57Value;
+                        break;
+                    case 2:
+                        if(!propertyName.MatchesUtf8Literal10())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        var listBuilder58 = _listBuilder51;
+                        if(listBuilder58 == null)
+                        {
+                            listBuilder58 = new List<System.Int32>();
+                            _listBuilder51 = listBuilder58;
+                        }
+                        listBuilder58.Clear();
+                        json = json.SkipWhitespaceTo('[', 'n', out char found59);
+                        if(found59 == 'n')
+                        {
+                            json = json.Slice(3);
+                            listBuilder58 = null;
+                        }
+                        else
+                        {
+                            listBuilder58.Clear();
+                            while(true)
+                            {
+                                if(json[0] == ']')
+                                {
+                                    json = json.Slice(1);
+                                    break;
+                                }
+                                json = json.Read(out Int32 property60Value);
+                                listBuilder58.Add(property60Value);
+                                json = json.SkipWhitespace();
+                                switch (json[0])
+                                {
+                                    case (byte)',':
+                                        json = json.Slice(1);
+                                        continue;
+                                    case (byte)']':
+                                        json = json.Slice(1);
+                                        break;
+                                    default:
+                                        throw new InvalidJsonException($"Unexpected character while parsing array Expected ',' or ']' but got '{(byte)json[0]}'", Encoding.UTF8.GetString(json));
+                                }
+                                break;
+                            }
+                        }
+                        if(listBuilder58 == null)
+                        {
+                            value.Codes = null;
+                        }
+                        else
+                        {
+                            System.Int32[] array61;
+                            if(listBuilder58.Count == value.Codes?.Length)
+                            {
+                                array61 = value.Codes;
+                            }
+                            else
+                            {
+                                array61 = new System.Int32[listBuilder58.Count];
+                            }
+                            for(int index = 0; index < array61.Length; index++)
+                            {
+                                array61[index] = listBuilder58[index];
+                            }
+                            value.Codes = array61;
+                        }
+                        break;
+                    default:
+                        json = json.SkipProperty();
+                        break;
+                }
+            }
+        }
+        public ReadOnlySpan<char> ToJson(ref Sample.Point value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            ToJson(ref value, builder);
+            return builder.AsSpan();
+        }
+        public void ToJson(ref Sample.Point value, JsonStringBuilder builder)
+        {
+            builder.Append("{\"X\":");
+            builder.Append(value.X);
+            builder.Append(",\"Y\":");
+            builder.Append(value.Y);
+            builder.Append("}");
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(ref Sample.Point value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            ToJson(value, builder);
+            return builder.AsSpan();
+        }
+        public void ToJson(Sample.Point value, JsonUtf8Builder builder)
+        {
+            builder.AppendUtf8Literal21();
+            builder.Append(value.X);
+            builder.AppendUtf8Literal22();
+            builder.Append(value.Y);
+            builder.AppendUtf8Literal7();
+        }
+        public ReadOnlySpan<char> FromJson(ref Sample.Point value, ReadOnlySpan<char> json)
+        {
+            json = json.SkipToOpenCurlyBracket();
+            while(true)
+            {
+                int jsonIndex = 0;
+                for (; jsonIndex < json.Length; jsonIndex++)
+                {
+                    switch (json[jsonIndex])
+                    {
+                        case '"':
+                            jsonIndex++;
+                            goto after;
+                        case '}':
+                            return json.Slice(jsonIndex + 1);
+                        default:
+                            continue;
+                    }
+                }
+                throw new InvalidJsonException($"Unexpected character! expected '}}' or '\"' but got '{json[jsonIndex]}'", json);
+                after:
+                json = json.Slice(jsonIndex);
+                var propertyName = json.ReadToQuote();
+                json = json.Slice(propertyName.Length + 1);
+                json = json.SkipToColon();
+                switch(propertyName[0 % propertyName.Length] % 2)
+                {
+                    case 0:
+                        if(!propertyName.EqualsString("X"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Int32 property62Value);
+                        value.X = property62Value;
+                        break;
+                    case 1:
+                        if(!propertyName.EqualsString("Y"))
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Int32 property63Value);
+                        value.Y = property63Value;
+                        break;
+                    default:
+                        json = json.SkipProperty();
+                        break;
+                }
+            }
+        }
+        public ReadOnlySpan<byte> FromJson(ref Sample.Point value, ReadOnlySpan<byte> json)
+        {
+            json = json.SkipToOpenCurlyBracket();
+            while(true)
+            {
+                int jsonIndex = 0;
+                for (; jsonIndex < json.Length; jsonIndex++)
+                {
+                    switch (json[jsonIndex])
+                    {
+                        case (byte)'"':
+                            jsonIndex++;
+                            goto after;
+                        case (byte)'}':
+                            return json.Slice(jsonIndex + 1);
+                        default:
+                            continue;
+                    }
+                }
+                throw new InvalidJsonException($"Unexpected character! expected '}}' or '\"' but got '{(char)json[jsonIndex]}'", Encoding.UTF8.GetString(json));
+                after:
+                json = json.Slice(jsonIndex);
+                var propertyName = json.ReadToQuote();
+                json = json.Slice(propertyName.Length + 1);
+                json = json.SkipToColon();
+                switch(propertyName[0 % propertyName.Length] % 2)
+                {
+                    case 0:
+                        if(!propertyName.MatchesUtf8Literal11())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Int32 property64Value);
+                        value.X = property64Value;
+                        break;
+                    case 1:
+                        if(!propertyName.MatchesUtf8Literal12())
+                        {
+                            json = json.SkipProperty();
+                            break;
+                        }
+                        json = json.Read(out Int32 property65Value);
+                        value.Y = property65Value;
+                        break;
+                    default:
+                        json = json.SkipProperty();
+                        break;
+                }
+            }
+        }
+        public ReadOnlySpan<char> ToJson(System.Guid value)
+        {
+
+            var builder = Builder;
+            if(builder == null)
+            {
+                builder = new JsonStringBuilder();
+                Builder = builder;
+            }
+            builder.Clear();
+            builder.Append("\"");
+            builder.Append(value);
+            return builder.AsSpan();
+        }
+        public ReadOnlySpan<byte> ToJsonUtf8(System.Guid value)
+        {
+
+            var builder = Utf8Builder;
+            if(builder == null)
+            {
+                builder = new JsonUtf8Builder();
+                Utf8Builder = builder;
+            }
+            builder.Clear();
+            builder.AppendUtf8Literal5();
+            builder.Append(value);
+            return builder.AsSpan();
+        }
+        public System.Guid FromJson(System.Guid value, ReadOnlySpan<char> json)
+        {
+            json = json.ReadGuid(out Guid property66Value);
+            value = property66Value;
+            return value;
+        }
+        public System.Guid FromJson(System.Guid value, ReadOnlySpan<byte> json)
+        {
+            json = json.ReadGuid(out Guid property67Value);
+            value = property67Value;
+            return value;
+        }
+        [ThreadStatic]
+        static List<Sample.Address?>? _listBuilder6;
+        [ThreadStatic]
+        static List<System.Int32>? _listBuilder51;
+    }
+    internal static class JsonUtf8SpanMatchesExtensions
+    {
+        // Compares to Age
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal0(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 3)
+            {
+                return false;
+            }
+            return json[0] == 65 && json[1] == 103 && json[2] == 101;
+        }
+        // Compares to IsActive
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal1(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 8)
+            {
+                return false;
+            }
+            return json[0] == 73 && json[1] == 115 && json[2] == 65 && json[3] == 99 && json[4] == 116 && json[5] == 105 && json[6] == 118 && json[7] == 101;
+        }
+        // Compares to Counts
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal2(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 6)
+            {
+                return false;
+            }
+            return json[0] == 67 && json[1] == 111 && json[2] == 117 && json[3] == 110 && json[4] == 116 && json[5] == 115;
+        }
+        // Compares to Home
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal3(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 4)
+            {
+                return false;
+            }
+            return json[0] == 72 && json[1] == 111 && json[2] == 109 && json[3] == 101;
+        }
+        // Compares to first_name
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal4(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 10)
+            {
+                return false;
+            }
+            return json[0] == 102 && json[1] == 105 && json[2] == 114 && json[3] == 115 && json[4] == 116 && json[5] == 95 && json[6] == 110 && json[7] == 97 && json[8] == 109 && json[9] == 101;
+        }
+        // Compares to Height
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal5(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 6)
+            {
+                return false;
+            }
+            return json[0] == 72 && json[1] == 101 && json[2] == 105 && json[3] == 103 && json[4] == 104 && json[5] == 116;
+        }
+        // Compares to Born
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal6(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 4)
+            {
+                return false;
+            }
+            return json[0] == 66 && json[1] == 111 && json[2] == 114 && json[3] == 110;
+        }
+        // Compares to Tags
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal7(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 4)
+            {
+                return false;
+            }
+            return json[0] == 84 && json[1] == 97 && json[2] == 103 && json[3] == 115;
+        }
+        // Compares to Latitude
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal8(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 8)
+            {
+                return false;
+            }
+            return json[0] == 76 && json[1] == 97 && json[2] == 116 && json[3] == 105 && json[4] == 116 && json[5] == 117 && json[6] == 100 && json[7] == 101;
+        }
+        // Compares to City
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal9(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 4)
+            {
+                return false;
+            }
+            return json[0] == 67 && json[1] == 105 && json[2] == 116 && json[3] == 121;
+        }
+        // Compares to Codes
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal10(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 5)
+            {
+                return false;
+            }
+            return json[0] == 67 && json[1] == 111 && json[2] == 100 && json[3] == 101 && json[4] == 115;
+        }
+        // Compares to X
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal11(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 1)
+            {
+                return false;
+            }
+            return json[0] == 88;
+        }
+        // Compares to Y
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool MatchesUtf8Literal12(this ReadOnlySpan<byte> json)
+        {
+            if (json.Length != 1)
+            {
+                return false;
+            }
+            return json[0] == 89;
+        }
+    }
+    public partial class JsonUtf8Builder
+    {
+        // Copies UTF8 Literal for string null
+        public IJsonBuilder AppendUtf8Literal0()
+        {
+            if (_index + 4 > _buffer.Length)
+            {
+                ResizeBuffer(4);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[3]; }
+            span[0] = 110;
+            span[1] = 117;
+            span[2] = 108;
+            span[3] = 108;
+            _index += 4;
+            return this;
+        }
+        // Copies UTF8 Literal for string [
+        public IJsonBuilder AppendUtf8Literal1()
+        {
+            if (_index + 1 > _buffer.Length)
+            {
+                ResizeBuffer(1);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[0]; }
+            span[0] = 91;
+            _index += 1;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,
+        public IJsonBuilder AppendUtf8Literal2()
+        {
+            if (_index + 1 > _buffer.Length)
+            {
+                ResizeBuffer(1);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[0]; }
+            span[0] = 44;
+            _index += 1;
+            return this;
+        }
+        // Copies UTF8 Literal for string ]
+        public IJsonBuilder AppendUtf8Literal3()
+        {
+            if (_index + 1 > _buffer.Length)
+            {
+                ResizeBuffer(1);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[0]; }
+            span[0] = 93;
+            _index += 1;
+            return this;
+        }
+        // Copies UTF8 Literal for string {
+        public IJsonBuilder AppendUtf8Literal4()
+        {
+            if (_index + 1 > _buffer.Length)
+            {
+                ResizeBuffer(1);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[0]; }
+            span[0] = 123;
+            _index += 1;
+            return this;
+        }
+        // Copies UTF8 Literal for string "
+        public IJsonBuilder AppendUtf8Literal5()
+        {
+            if (_index + 1 > _buffer.Length)
+            {
+                ResizeBuffer(1);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[0]; }
+            span[0] = 34;
+            _index += 1;
+            return this;
+        }
+        // Copies UTF8 Literal for string ":
+        public IJsonBuilder AppendUtf8Literal6()
+        {
+            if (_index + 2 > _buffer.Length)
+            {
+                ResizeBuffer(2);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[1]; }
+            span[0] = 34;
+            span[1] = 58;
+            _index += 2;
+            return this;
+        }
+        // Copies UTF8 Literal for string }
+        public IJsonBuilder AppendUtf8Literal7()
+        {
+            if (_index + 1 > _buffer.Length)
+            {
+                ResizeBuffer(1);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[0]; }
+            span[0] = 125;
+            _index += 1;
+            return this;
+        }
+        // Copies UTF8 Literal for string {"Age":
+        public IJsonBuilder AppendUtf8Literal8()
+        {
+            if (_index + 7 > _buffer.Length)
+            {
+                ResizeBuffer(7);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[6]; }
+            span[0] = 123;
+            span[1] = 34;
+            span[2] = 65;
+            span[3] = 103;
+            span[4] = 101;
+            span[5] = 34;
+            span[6] = 58;
+            _index += 7;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Born":
+        public IJsonBuilder AppendUtf8Literal9()
+        {
+            if (_index + 8 > _buffer.Length)
+            {
+                ResizeBuffer(8);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[7]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 66;
+            span[3] = 111;
+            span[4] = 114;
+            span[5] = 110;
+            span[6] = 34;
+            span[7] = 58;
+            _index += 8;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Counts":
+        public IJsonBuilder AppendUtf8Literal10()
+        {
+            if (_index + 10 > _buffer.Length)
+            {
+                ResizeBuffer(10);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[9]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 67;
+            span[3] = 111;
+            span[4] = 117;
+            span[5] = 110;
+            span[6] = 116;
+            span[7] = 115;
+            span[8] = 34;
+            span[9] = 58;
+            _index += 10;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"first_name":null
+        public IJsonBuilder AppendUtf8Literal11()
+        {
+            if (_index + 18 > _buffer.Length)
+            {
+                ResizeBuffer(18);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[17]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 102;
+            span[3] = 105;
+            span[4] = 114;
+            span[5] = 115;
+            span[6] = 116;
+            span[7] = 95;
+            span[8] = 110;
+            span[9] = 97;
+            span[10] = 109;
+            span[11] = 101;
+            span[12] = 34;
+            span[13] = 58;
+            span[14] = 110;
+            span[15] = 117;
+            span[16] = 108;
+            span[17] = 108;
+            _index += 18;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"first_name":"
+        public IJsonBuilder AppendUtf8Literal12()
+        {
+            if (_index + 15 > _buffer.Length)
+            {
+                ResizeBuffer(15);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[14]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 102;
+            span[3] = 105;
+            span[4] = 114;
+            span[5] = 115;
+            span[6] = 116;
+            span[7] = 95;
+            span[8] = 110;
+            span[9] = 97;
+            span[10] = 109;
+            span[11] = 101;
+            span[12] = 34;
+            span[13] = 58;
+            span[14] = 34;
+            _index += 15;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Height":
+        public IJsonBuilder AppendUtf8Literal13()
+        {
+            if (_index + 10 > _buffer.Length)
+            {
+                ResizeBuffer(10);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[9]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 72;
+            span[3] = 101;
+            span[4] = 105;
+            span[5] = 103;
+            span[6] = 104;
+            span[7] = 116;
+            span[8] = 34;
+            span[9] = 58;
+            _index += 10;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Home":null
+        public IJsonBuilder AppendUtf8Literal14()
+        {
+            if (_index + 12 > _buffer.Length)
+            {
+                ResizeBuffer(12);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[11]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 72;
+            span[3] = 111;
+            span[4] = 109;
+            span[5] = 101;
+            span[6] = 34;
+            span[7] = 58;
+            span[8] = 110;
+            span[9] = 117;
+            span[10] = 108;
+            span[11] = 108;
+            _index += 12;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Home":
+        public IJsonBuilder AppendUtf8Literal15()
+        {
+            if (_index + 8 > _buffer.Length)
+            {
+                ResizeBuffer(8);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[7]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 72;
+            span[3] = 111;
+            span[4] = 109;
+            span[5] = 101;
+            span[6] = 34;
+            span[7] = 58;
+            _index += 8;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"IsActive":
+        public IJsonBuilder AppendUtf8Literal16()
+        {
+            if (_index + 12 > _buffer.Length)
+            {
+                ResizeBuffer(12);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[11]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 73;
+            span[3] = 115;
+            span[4] = 65;
+            span[5] = 99;
+            span[6] = 116;
+            span[7] = 105;
+            span[8] = 118;
+            span[9] = 101;
+            span[10] = 34;
+            span[11] = 58;
+            _index += 12;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Tags":
+        public IJsonBuilder AppendUtf8Literal17()
+        {
+            if (_index + 8 > _buffer.Length)
+            {
+                ResizeBuffer(8);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[7]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 84;
+            span[3] = 97;
+            span[4] = 103;
+            span[5] = 115;
+            span[6] = 34;
+            span[7] = 58;
+            _index += 8;
+            return this;
+        }
+        // Copies UTF8 Literal for string "City":"
+        public IJsonBuilder AppendUtf8Literal18()
+        {
+            if (_index + 8 > _buffer.Length)
+            {
+                ResizeBuffer(8);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[7]; }
+            span[0] = 34;
+            span[1] = 67;
+            span[2] = 105;
+            span[3] = 116;
+            span[4] = 121;
+            span[5] = 34;
+            span[6] = 58;
+            span[7] = 34;
+            _index += 8;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Codes":
+        public IJsonBuilder AppendUtf8Literal19()
+        {
+            if (_index + 9 > _buffer.Length)
+            {
+                ResizeBuffer(9);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[8]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 67;
+            span[3] = 111;
+            span[4] = 100;
+            span[5] = 101;
+            span[6] = 115;
+            span[7] = 34;
+            span[8] = 58;
+            _index += 9;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Latitude":
+        public IJsonBuilder AppendUtf8Literal20()
+        {
+            if (_index + 12 > _buffer.Length)
+            {
+                ResizeBuffer(12);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[11]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 76;
+            span[3] = 97;
+            span[4] = 116;
+            span[5] = 105;
+            span[6] = 116;
+            span[7] = 117;
+            span[8] = 100;
+            span[9] = 101;
+            span[10] = 34;
+            span[11] = 58;
+            _index += 12;
+            return this;
+        }
+        // Copies UTF8 Literal for string {"X":
+        public IJsonBuilder AppendUtf8Literal21()
+        {
+            if (_index + 5 > _buffer.Length)
+            {
+                ResizeBuffer(5);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[4]; }
+            span[0] = 123;
+            span[1] = 34;
+            span[2] = 88;
+            span[3] = 34;
+            span[4] = 58;
+            _index += 5;
+            return this;
+        }
+        // Copies UTF8 Literal for string ,"Y":
+        public IJsonBuilder AppendUtf8Literal22()
+        {
+            if (_index + 5 > _buffer.Length)
+            {
+                ResizeBuffer(5);
+            }
+            var span = _buffer.AsSpan(_index);
+            { _ = span[4]; }
+            span[0] = 44;
+            span[1] = 34;
+            span[2] = 89;
+            span[3] = 34;
+            span[4] = 58;
+            _index += 5;
+            return this;
+        }
+    }
+}
+#nullable restore
