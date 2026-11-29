@@ -1,28 +1,30 @@
+Commit 23fc8cc (feature/aspnetcore-formatters-50, PR #76), working tree + uncommitted Benchmarks.AspNetCore/CorePaths. Run 2026-11-29.
+
 Load: 64 concurrent workers, 15 s measured (+5 s warm-up) per row, server in a separate process; Microsoft Windows NT 10.0.26200.0, .NET 10.0.15, 20 logical cores.
 
 | Payload | Protocol | Host | Run | Req/s | p50 ms | p90 ms | p99 ms | max ms | Alloc B/req (server) | Server CPU us/req | GC 0/1/2 | Errors |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| large | HTTP/1.1 (64 conns) | STJ reflection | 1 | 1,430 | 42.15 | 71.46 | 89.64 | 130.8 | 152,302 | 3804 | 269/260/0 | 0 |
-| large | HTTP/1.1 (64 conns) | STJ reflection | 2 | 264 | 202.08 | 446.06 | 656.66 | 856.7 | 152,309 | 7944 | 50/50/0 | 0 |
-| large | HTTP/1.1 (64 conns) | STJ source-gen | 1 | 1,420 | 36.14 | 85.56 | 109.09 | 147.4 | 152,328 | 3964 | 268/258/1 | 0 |
-| large | HTTP/1.1 (64 conns) | STJ source-gen | 2 | 270 | 209.31 | 388.25 | 498.35 | 622.7 | 152,428 | 8453 | 52/52/0 | 0 |
-| large | HTTP/1.1 (64 conns) | AddJsonSrcGen | 1 | 2,244 | 26.71 | 47.16 | 65.41 | 105.8 | 150,088 | 1973 | 418/389/2 | 0 |
-| large | HTTP/1.1 (64 conns) | AddJsonSrcGen | 2 | 475 | 121.25 | 225.92 | 355.98 | 476.4 | 150,183 | 3960 | 89/88/1 | 0 |
-| large | HTTP/2 (1 conn, 64 streams) | STJ reflection | 1 | 1,024 | 57.39 | 107.85 | 140.67 | 171.5 | 160,982 | 4081 | 206/206/12 | 0 |
-| large | HTTP/2 (1 conn, 64 streams) | STJ reflection | 2 | 352 | 163.56 | 307.09 | 566.78 | 698.5 | 160,531 | 8132 | 73/72/5 | 0 |
-| large | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 1 | 886 | 67.92 | 117.13 | 187.73 | 249.3 | 161,051 | 4486 | 182/181/14 | 0 |
-| large | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 2 | 650 | 92.37 | 145.13 | 316.65 | 502.2 | 160,732 | 5462 | 134/134/8 | 0 |
-| large | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 1 | 1,013 | 61.24 | 103.80 | 159.95 | 255.7 | 152,320 | 3362 | 191/182/2 | 0 |
-| large | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 2 | 715 | 80.14 | 161.65 | 237.07 | 350.4 | 152,207 | 3172 | 136/130/3 | 0 |
-| small | HTTP/1.1 (64 conns) | STJ reflection | 1 | 5,284 | 8.51 | 23.40 | 56.70 | 225.8 | 4,603 | 320 | 29/1/1 | 0 |
-| small | HTTP/1.1 (64 conns) | STJ reflection | 2 | 36,782 | 1.56 | 2.42 | 4.92 | 30.8 | 4,559 | 111 | 202/1/1 | 0 |
-| small | HTTP/1.1 (64 conns) | STJ source-gen | 1 | 13,634 | 3.97 | 7.76 | 14.97 | 42.0 | 4,583 | 191 | 76/1/1 | 0 |
-| small | HTTP/1.1 (64 conns) | STJ source-gen | 2 | 33,515 | 1.62 | 3.08 | 6.04 | 22.6 | 4,565 | 125 | 184/1/1 | 0 |
-| small | HTTP/1.1 (64 conns) | AddJsonSrcGen | 1 | 14,447 | 3.68 | 7.16 | 16.22 | 94.0 | 4,135 | 132 | 72/1/1 | 0 |
-| small | HTTP/1.1 (64 conns) | AddJsonSrcGen | 2 | 42,258 | 1.36 | 2.12 | 3.90 | 19.2 | 4,125 | 97 | 210/1/1 | 0 |
-| small | HTTP/2 (1 conn, 64 streams) | STJ reflection | 1 | 36,580 | 1.24 | 3.23 | 7.12 | 26.3 | 4,805 | 91 | 212/1/1 | 0 |
-| small | HTTP/2 (1 conn, 64 streams) | STJ reflection | 2 | 61,683 | 0.87 | 1.47 | 3.72 | 11.6 | 5,009 | 69 | 373/1/1 | 0 |
-| small | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 1 | 56,206 | 0.92 | 1.79 | 3.78 | 11.1 | 4,891 | 71 | 331/1/1 | 0 |
-| small | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 2 | 69,040 | 0.72 | 1.45 | 3.35 | 9.0 | 5,026 | 65 | 419/1/1 | 0 |
-| small | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 1 | 46,869 | 0.91 | 2.87 | 5.42 | 22.2 | 4,331 | 59 | 245/1/1 | 0 |
-| small | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 2 | 80,978 | 0.66 | 0.99 | 3.28 | 9.3 | 4,565 | 50 | 446/1/1 | 0 |
+| large | HTTP/1.1 (64 conns) | STJ reflection | 1 | 1,830 | 29.09 | 65.92 | 86.66 | 120.7 | 152,343 | 3152 | 345/337/0 | 0 |
+| large | HTTP/1.1 (64 conns) | STJ reflection | 2 | 1,367 | 43.76 | 77.06 | 96.99 | 147.2 | 152,285 | 4330 | 258/257/1 | 0 |
+| large | HTTP/1.1 (64 conns) | STJ source-gen | 1 | 2,070 | 26.19 | 60.40 | 79.06 | 121.6 | 152,337 | 2788 | 390/375/1 | 0 |
+| large | HTTP/1.1 (64 conns) | STJ source-gen | 2 | 2,041 | 25.13 | 65.80 | 94.33 | 127.5 | 152,339 | 2864 | 385/364/1 | 0 |
+| large | HTTP/1.1 (64 conns) | AddJsonSrcGen | 1 | 3,627 | 16.77 | 28.20 | 45.70 | 74.9 | 150,029 | 1337 | 673/609/1 | 0 |
+| large | HTTP/1.1 (64 conns) | AddJsonSrcGen | 2 | 3,211 | 17.86 | 35.16 | 58.63 | 93.1 | 150,040 | 1565 | 597/550/2 | 0 |
+| large | HTTP/2 (1 conn, 64 streams) | STJ reflection | 1 | 1,430 | 40.57 | 79.06 | 124.97 | 150.7 | 161,356 | 3294 | 295/294/19 | 0 |
+| large | HTTP/2 (1 conn, 64 streams) | STJ reflection | 2 | 1,587 | 37.53 | 68.52 | 94.55 | 135.2 | 161,399 | 2919 | 323/323/19 | 0 |
+| large | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 1 | 1,440 | 39.79 | 79.62 | 118.28 | 333.9 | 161,409 | 3432 | 293/291/22 | 0 |
+| large | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 2 | 1,694 | 35.80 | 61.57 | 92.72 | 122.9 | 161,439 | 2694 | 348/347/29 | 0 |
+| large | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 1 | 1,525 | 43.05 | 65.45 | 88.84 | 102.7 | 151,986 | 2059 | 284/267/1 | 0 |
+| large | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 2 | 1,501 | 43.29 | 69.60 | 86.37 | 121.5 | 151,962 | 1736 | 280/267/1 | 0 |
+| small | HTTP/1.1 (64 conns) | STJ reflection | 1 | 43,987 | 1.32 | 1.95 | 3.68 | 12.2 | 4,560 | 100 | 241/1/1 | 0 |
+| small | HTTP/1.1 (64 conns) | STJ reflection | 2 | 43,267 | 1.33 | 2.07 | 3.74 | 12.6 | 4,559 | 100 | 238/1/1 | 0 |
+| small | HTTP/1.1 (64 conns) | STJ source-gen | 1 | 34,700 | 1.63 | 2.61 | 5.76 | 34.8 | 4,561 | 115 | 190/1/1 | 0 |
+| small | HTTP/1.1 (64 conns) | STJ source-gen | 2 | 42,925 | 1.33 | 2.10 | 3.78 | 19.8 | 4,562 | 102 | 235/1/1 | 0 |
+| small | HTTP/1.1 (64 conns) | AddJsonSrcGen | 1 | 49,972 | 1.16 | 1.71 | 3.28 | 15.7 | 4,125 | 82 | 249/1/1 | 0 |
+| small | HTTP/1.1 (64 conns) | AddJsonSrcGen | 2 | 49,151 | 1.23 | 1.58 | 3.28 | 13.3 | 4,123 | 85 | 245/1/1 | 0 |
+| small | HTTP/2 (1 conn, 64 streams) | STJ reflection | 1 | 81,213 | 0.63 | 1.18 | 3.05 | 7.7 | 5,014 | 53 | 492/1/1 | 0 |
+| small | HTTP/2 (1 conn, 64 streams) | STJ reflection | 2 | 69,512 | 0.69 | 1.55 | 3.46 | 13.2 | 4,993 | 64 | 419/1/1 | 0 |
+| small | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 1 | 81,657 | 0.63 | 1.14 | 3.09 | 9.1 | 5,005 | 52 | 493/1/1 | 0 |
+| small | HTTP/2 (1 conn, 64 streams) | STJ source-gen | 2 | 72,221 | 0.72 | 1.24 | 3.37 | 8.6 | 5,015 | 62 | 437/1/1 | 0 |
+| small | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 1 | 90,516 | 0.58 | 0.89 | 2.99 | 37.3 | 4,634 | 45 | 506/1/1 | 0 |
+| small | HTTP/2 (1 conn, 64 streams) | AddJsonSrcGen | 2 | 82,143 | 0.64 | 0.97 | 3.25 | 9.8 | 4,614 | 49 | 458/1/1 | 0 |

@@ -1,0 +1,14 @@
+| Benchmark | R1 baseline | R2 pr50c | R3 baseline | R4 pr50c | ratio pr50c/baseline | pair R2/R1 / R4/R3 | verdict | Allocated |
+|---|---|---|---|---|---|---|---|---|
+| Serialization JsonSrcGenByte N=1 | 83.1 ns ± 1.2 ns | 82.1 ns ± 3.5 ns | 83.0 ns ± 1.2 ns | 81.7 ns ± 1.7 ns | 0.986 ± 0.026 | 0.988 / 0.984 | no measurable difference | 96 B (identical in all 4) |
+| Serialization JsonSrcGenByte N=100 | 6.71 µs ± 73.5 ns | 6.69 µs ± 103.4 ns | 6.59 µs ± 56.7 ns | 6.62 µs ± 168.7 ns | 1.001 ± 0.016 | 0.998 / 1.004 | no measurable difference | 6888 B (identical in all 4) |
+| Serialization JsonSrcGenByte N=1000 | 83.21 µs ± 2.50 µs | 81.73 µs ± 802.2 ns | 82.69 µs ± 450.7 ns | 82.04 µs ± 1.53 µs | 0.987 ± 0.018 | 0.982 / 0.992 | no measurable difference | 69064 B (identical in all 4) |
+| Serialization JsonSrcGenString N=1 | 63.8 ns ± 1.3 ns | 63.5 ns ± 1.3 ns | 63.5 ns ± 1.3 ns | 64.0 ns ± 1.1 ns | 1.001 ± 0.020 | 0.995 / 1.008 | no measurable difference | 152 B (identical in all 4) |
+| Serialization JsonSrcGenString N=100 | 5.88 µs ± 137.2 ns | 5.98 µs ± 172.8 ns | 5.91 µs ± 98.1 ns | 5.94 µs ± 114.8 ns | 1.010 ± 0.023 | 1.016 / 1.004 | no measurable difference | 13744 B (identical in all 4) |
+| Serialization JsonSrcGenString N=1000 | 221.22 µs ± 2.91 µs | 217.54 µs ± 1.75 µs | 212.44 µs ± 5.31 µs | 212.38 µs ± 6.09 µs | 0.991 ± 0.020 | 0.983 / 1.000 | no measurable difference | 138148 B (identical in all 4) |
+| Deserialization JsonSrcGenByte N=1 | 110.4 ns ± 3.4 ns | 109.0 ns ± 1.8 ns | 104.9 ns ± 3.6 ns | 112.4 ns ± 2.3 ns | 1.028 ± 0.027 | 0.987 / 1.071 | slower 2.8% | 104 B (identical in all 4) |
+| Deserialization JsonSrcGenByte N=100 | 10.81 µs ± 180.4 ns | 10.84 µs ± 235.1 ns | 10.62 µs ± 155.3 ns | 10.57 µs ± 287.9 ns | 0.999 ± 0.021 | 1.003 / 0.995 | no measurable difference | 9144 B (identical in all 4) |
+| Deserialization JsonSrcGenByte N=1000 | 117.94 µs ± 1.44 µs | 117.01 µs ± 2.77 µs | 115.64 µs ± 1.08 µs | 117.26 µs ± 2.19 µs | 1.003 ± 0.017 | 0.992 / 1.014 | no measurable difference | 92048 B (identical in all 4) |
+| Deserialization JsonSrcGenString N=1 | 116.8 ns ± 1.9 ns | 112.5 ns ± 1.2 ns | 117.0 ns ± 1.5 ns | 120.6 ns ± 4.6 ns | 0.997 ± 0.023 | 0.963 / 1.031 | no measurable difference | 104 B (identical in all 4) |
+| Deserialization JsonSrcGenString N=100 | 11.18 µs ± 149.6 ns | 10.91 µs ± 319.9 ns | 11.10 µs ± 160.3 ns | 11.14 µs ± 188.5 ns | 0.990 ± 0.019 | 0.976 / 1.004 | no measurable difference | 9144 B (identical in all 4) |
+| Deserialization JsonSrcGenString N=1000 | 123.20 µs ± 1.91 µs | 121.71 µs ± 1.28 µs | 122.98 µs ± 1.54 µs | 120.76 µs ± 1.16 µs | 0.985 ± 0.012 | 0.988 / 0.982 | faster 1.5% | 92048 B (identical in all 4) |

@@ -1,0 +1,70 @@
+RUN 1 master preflight foreign=0 waitedMin=0
+RUN 1 master start 2026-11-29T09:04:36.0086578-05:00
+RUN 1 foreign@9:04:56 AM: n=0 
+RUN 1 foreign@9:05:16 AM: n=0 
+RUN 1 foreign@9:05:37 AM: n=0 
+RUN 1 foreign@9:05:57 AM: n=0 
+RUN 1 foreign@9:06:18 AM: n=0 
+RUN 1 foreign@9:06:38 AM: n=0 
+RUN 1 foreign@9:06:58 AM: n=0 
+RUN 1 foreign@9:07:18 AM: n=0 
+RUN 1 foreign@9:07:39 AM: n=0 
+RUN 1 foreign@9:07:59 AM: n=0 
+RUN 1 foreign@9:08:21 AM: n=0 
+RUN 1 foreign@9:08:41 AM: n=0 
+RUN 1 foreign@9:09:02 AM: n=0 
+RUN 1 foreign@9:09:22 AM: n=0 
+RUN 1 foreign@9:09:42 AM: n=0 
+RUN 1 master end 2026-11-29T09:09:42.9476151-05:00
+RUN 2 branch preflight foreign=0 waitedMin=0
+RUN 2 branch start 2026-11-29T09:09:43.4416672-05:00
+RUN 2 foreign@9:10:03 AM: n=0 
+RUN 2 foreign@9:10:24 AM: n=0 
+RUN 2 foreign@9:10:44 AM: n=0 
+RUN 2 foreign@9:11:05 AM: n=0 
+RUN 2 foreign@9:11:25 AM: n=0 
+RUN 2 foreign@9:11:46 AM: n=0 
+RUN 2 foreign@9:12:07 AM: n=0 
+RUN 2 foreign@9:12:28 AM: n=0 
+RUN 2 foreign@9:12:48 AM: n=0 
+RUN 2 foreign@9:13:09 AM: n=0 
+RUN 2 foreign@9:13:30 AM: n=1 1388 "dotnet" CorePaths-MediumRun-1.dll --anonymousPipes 1584 1436 --benchmarkName "CorePaths.CoreSerialize.ToJsonUtf8_Steady(Size: Large_1000, T
+RUN 2 foreign@9:13:51 AM: n=0 
+RUN 2 foreign@9:14:11 AM: n=0 
+RUN 2 branch end 2026-11-29T09:14:11.5910623-05:00
+RUN 3 master preflight foreign=0 waitedMin=0
+RUN 3 master start 2026-11-29T09:14:12.0612538-05:00
+RUN 3 foreign@9:14:32 AM: n=0 
+RUN 3 foreign@9:14:52 AM: n=0 
+RUN 3 foreign@9:15:13 AM: n=0 
+RUN 3 foreign@9:15:33 AM: n=0 
+RUN 3 foreign@9:15:54 AM: n=0 
+RUN 3 foreign@9:16:14 AM: n=0 
+RUN 3 foreign@9:16:34 AM: n=0 
+RUN 3 foreign@9:16:55 AM: n=0 
+RUN 3 foreign@9:17:15 AM: n=0 
+RUN 3 foreign@9:17:36 AM: n=0 
+RUN 3 foreign@9:17:56 AM: n=0 
+RUN 3 foreign@9:18:17 AM: n=1 36700 "dotnet" CorePaths-MediumRun-1.dll --anonymousPipes 1568 1564 --benchmarkName "CorePaths.CoreSerialize.ToJsonUtf8_Steady(Size: Large_1000, T
+RUN 3 foreign@9:18:37 AM: n=0 
+RUN 3 foreign@9:18:57 AM: n=0 
+RUN 3 master end 2026-11-29T09:18:57.7938781-05:00
+RUN 4 branch preflight foreign=0 waitedMin=0
+RUN 4 branch start 2026-11-29T09:18:58.0990984-05:00
+RUN 4 foreign@9:19:18 AM: n=0 
+RUN 4 foreign@9:19:38 AM: n=0 
+RUN 4 foreign@9:19:59 AM: n=0 
+RUN 4 foreign@9:20:19 AM: n=0 
+RUN 4 foreign@9:20:40 AM: n=0 
+RUN 4 foreign@9:21:00 AM: n=0 
+RUN 4 foreign@9:21:21 AM: n=0 
+RUN 4 foreign@9:21:41 AM: n=0 
+RUN 4 foreign@9:22:01 AM: n=0 
+RUN 4 foreign@9:22:22 AM: n=0 
+RUN 4 foreign@9:22:42 AM: n=0 
+RUN 4 foreign@9:23:02 AM: n=0 
+RUN 4 foreign@9:23:23 AM: n=0 
+RUN 4 foreign@9:23:43 AM: n=0 
+RUN 4 foreign@9:24:04 AM: n=0 
+RUN 4 branch end 2026-11-29T09:24:04.2601473-05:00
+ALLDONE
