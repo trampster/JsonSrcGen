@@ -36,7 +36,7 @@ To disable formatter generation without disabling the converter, set the followi
 
 The NuGet package exposes this property to the compiler. If you reference the generator via a `ProjectReference`, add `<CompilerVisibleProperty Include="JsonSrcGenAspNetCore" />` in an `ItemGroup` in that project yourself.
 
-`AddJsonSrcGen` adds each generated formatter once. It inserts it before the first existing input or output formatter, respectively, that lists `application/json`, or appends it if none does. This works with `AddNewtonsoftJson()` and XML formatters; register those first to establish their order. Repeated `AddJsonSrcGen(configure)` calls apply the callbacks in order to the same options instance. MVC’s default handling of `string` responses as `text/plain` and `null` responses as HTTP 204 No Content is unchanged. Registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
+`AddJsonSrcGen` adds each generated formatter once. In each formatter list (input and output), it inserts the generated formatter before the first existing formatter that lists `application/json`, including user-provided formatters, or appends it if none does. Register other formatters, including those from `AddNewtonsoftJson()` and XML formatters, first to establish their order. Repeated `AddJsonSrcGen(configure)` calls apply the callbacks in order to the same options instance. MVC’s default handling of `string` responses as `text/plain` and `null` responses as HTTP 204 No Content is unchanged. Registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
 
 ### Supported MVC root types
 
@@ -60,14 +60,14 @@ services.AddControllers().AddJsonSrcGen(options =>
 });
 ```
 
-- `ValidateJson` defaults to `false`. Set it to `true` to reject invalid UTF-8 and use `Utf8JsonReader` to check that the full body contains exactly one syntactically valid JSON value. This checks JSON grammar, not whether the body conforms to a model or schema.
+- `ValidateJson` defaults to `false`. Set it to `true` to reject invalid UTF-8 and use `Utf8JsonReader` to check that the full body contains exactly one syntactically valid JSON value. This checks only JSON grammar and UTF-8 encoding; it does not validate property types or numeric ranges, or change how values bind to the model.
 - `MaxDepth` sets the nesting limit for that validation pass only. It defaults to `64` and must be positive. It does not configure System.Text.Json’s MVC formatters.
 
 With `ValidateJson` off, the checks depend on the root type:
 
 - Primitive `JsonValue` roots require one primitive token compatible with the declared type, followed only by whitespace.
 - Container roots check for the expected opening and closing delimiters at the first and last non-whitespace positions, or for the literal `null`. That check does not validate the entire grammar or reject all trailing values: a trailing value that ends with the same closing delimiter can pass.
-- `[Json]` classes and structs check that only whitespace remains after the converter reads the value. This does not validate the interior; for example, a model with an integer `Id` property may accept `{"Id":notanumber}`.
+- `[Json]` classes and structs reject non-whitespace before the opening `{` and check that only whitespace remains after the converter reads the value. This does not validate the interior; for example, a model with an integer `Id` property may accept `{"Id":notanumber}`.
 
 A whitespace-only body and a chunked body that ends without any bytes are parse errors, even with `EmptyBodyBehavior.Allow`. A request with `Content-Length: 0` is instead handled by MVC’s normal empty-body policy. For a nullable model, a JSON `null` binds to `null` when an empty body is allowed; otherwise the formatter reports no value and MVC can report a required-body error.
 
@@ -75,15 +75,17 @@ Parse errors become MVC model errors with the message “The JSON request body i
 
 #### Known differences from System.Text.Json
 
-These behaviors come from the existing JsonSrcGen converter; the MVC feature does not change them. Compared with MVC’s default System.Text.Json settings:
+The MVC formatters use JsonSrcGen’s converters, which differ from MVC’s default System.Text.Json formatters:
 
-- For an integer `Id` property, `{"Id":1e2}` binds `Id` to `1`, even with `ValidateJson` enabled. System.Text.Json rejects exponent notation for this integer property.
+- JsonSrcGen matches property names case-sensitively and writes them as declared in C# (typically PascalCase), unless `[JsonName]` provides a different name for both input and output. MVC’s default System.Text.Json settings match names case-insensitively, write camelCase names, and do not use `[JsonName]`. When migrating an existing API, use `[JsonName]` (for example, `[JsonName("id")]` on `Id`) to preserve the JSON names in your wire contract, and ensure clients send those names with the exact casing.
+- For an `int Id` property, `{"Id":1e2}` binds `Id` to `1` and `{"Id":99999999999}` wraps to `1215752191`, even with `ValidateJson` enabled. MVC’s default System.Text.Json formatter rejects both values for this property.
+- JsonSrcGen rejects quoted integers such as `{"Id":"12"}` (HTTP 400 with `[ApiController]`), while MVC’s default System.Text.Json formatter accepts them.
+- Like System.Text.Json, JsonSrcGen rejects leading garbage before a class or struct JSON object, even with `ValidateJson` off.
 - An empty property name (`""`) is legal JSON, but some generated models cannot look it up and return HTTP 400. This also applies to those models inside collections.
-- A string value for an unknown property can cause valid JSON to return HTTP 400, even with `ValidateJson` enabled. For example, the converter can misread an unmatched brace or an escaped quote followed by a comma when skipping that property.
 - By default, invalid UTF-8 in strings is replaced with U+FFFD rather than rejected. `ValidateJson` rejects invalid UTF-8 anywhere in the body.
 - By default the converter may accept invalid escapes such as `\x` in a string or a trailing comma in an array. `ValidateJson` rejects these.
 
-Enable `ValidateJson` to check the JSON grammar of untrusted requests. It does not fix integer binding or change how the converter skips unknown properties. Use System.Text.Json where you need its binding behavior.
+Enable `ValidateJson` to check JSON grammar and UTF-8 encoding on untrusted requests. Use System.Text.Json where you need its binding behavior.
 
 ### Buffering and memory limits
 

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.CodeAnalysis;
 using NUnit.Framework;
 
 namespace JsonSrcGen.GeneratorTests
@@ -56,6 +57,23 @@ namespace JsonSrcGen.GeneratorTests
             // Newlines are normalized so a checkout with different line endings does not fail.
             var snapshot = File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, MasterSnapshot.RelativePath));
             Assert.That(_noMvc.Converter.Replace("\r\n", "\n"), Is.EqualTo(snapshot.Replace("\r\n", "\n")), "Converter differs from the master snapshot; see README.md.");
+        }
+
+        [Test]
+        public void FormatterFailure_ReportsWarning_AndPreservesConverter()
+        {
+            const string failure = "Injected MVC formatter template failure.";
+            var generator = new JsonGenerator(() => throw new InvalidOperationException(failure));
+            var run = GeneratorHarness.Run(generator, withAspNetCore: true);
+
+            var warning = run.GeneratorDiagnostics.Single();
+            Assert.That(warning.Id, Is.EqualTo("JSG0001"));
+            Assert.That(warning.Severity, Is.EqualTo(DiagnosticSeverity.Warning));
+            Assert.That(warning.GetMessage(), Does.Contain(failure));
+            Assert.That(run.HasFormatter, Is.False);
+            Assert.That(run.OutputErrors, Is.Empty, string.Join(Environment.NewLine, run.OutputErrors));
+            Assert.That(run.Sources.Keys, Is.EquivalentTo(_noMvc.Sources.Keys));
+            Assert.That(run.Converter, Does.Contain("FromJson(Sample.Person value, ReadOnlySpan<byte> json)"));
         }
 
         [Test]

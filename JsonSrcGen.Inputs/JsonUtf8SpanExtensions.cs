@@ -924,31 +924,49 @@ namespace JsonSrcGen
 
         public static ReadOnlySpan<byte> SkipProperty(this ReadOnlySpan<byte> json)
         {
-            int numberOfOpenBrackets = 0;
-
+            int depth = 0;
             bool inString = false;
 
             for (int index = 0; index < json.Length; index++)
             {
                 var character = json[index];
+                if (inString)
+                {
+                    if (character == (byte)'\\')
+                    {
+                        index++;
+                    }
+                    else if (character == (byte)'\"')
+                    {
+                        inString = false;
+                    }
+                    continue;
+                }
                 switch (character)
                 {
+                    case (byte)'\"':
+                        inString = true;
+                        break;
                     case (byte)'{':
-                        numberOfOpenBrackets++;
+                    case (byte)'[':
+                        depth++;
+                        break;
+                    case (byte)']':
+                        if (depth > 0)
+                        {
+                            depth--;
+                        }
                         break;
                     case (byte)'}':
-                        if (numberOfOpenBrackets == 0)
+                        if (depth == 0)
                         {
                             //end of class that the property is in
                             return json.Slice(index);
                         }
-                        numberOfOpenBrackets--;
-                        break;
-                    case (byte)'\"':
-                        inString = !inString;
+                        depth--;
                         break;
                     case (byte)',':
-                        if (numberOfOpenBrackets == 0 && !inString)
+                        if (depth == 0)
                         {
                             return json.Slice(index);
                         }

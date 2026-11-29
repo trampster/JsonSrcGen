@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -55,7 +56,7 @@ namespace JsonSrcGen
 
         internal static string Generate(Compilation compilation, IEnumerable<JsonClass> classes,
             IEnumerable<JsonType> lists, IEnumerable<JsonType> arrays, IEnumerable<(JsonType, JsonType)> dictionaries,
-            IEnumerable<JsonType> values)
+            IEnumerable<JsonType> values, Func<string> loadTemplate)
         {
             var models = classes.ToDictionary(c => c.FullName);
             var cyclic = FindCyclicModels(models);
@@ -94,12 +95,17 @@ namespace JsonSrcGen
                 write.AppendLine("                }");
             }
 
-            using var reader = new StreamReader(typeof(JsonGenerator).Assembly.GetManifestResourceStream("JsonSrcGen.AspNetCoreFormatters"));
-            return reader.ReadToEnd()
+            return loadTemplate()
                 .Replace("/*TypeIndex*/", EmitTypeIndex(compilation, roots))
                 .Replace("/*ReadableCount*/", roots.Count(r => r.Readable).ToString())
                 .Replace("/*ReadCases*/", read.ToString())
                 .Replace("/*WriteCases*/", write.ToString());
+        }
+
+        internal static string LoadTemplate()
+        {
+            using var reader = new StreamReader(typeof(AspNetCoreFormatterGenerator).Assembly.GetManifestResourceStream("JsonSrcGen.AspNetCoreFormatters"));
+            return reader.ReadToEnd();
         }
 
         // Visits every type in a finite type tree (the type and its nested generic/array arguments) without recursion.
@@ -155,6 +161,8 @@ namespace JsonSrcGen
             {
                 bool isClass = root.Kind == RootKind.Class;
                 Line(isClass ? "if (IsNull(json)) return null;" : $"if (modelType == typeof({root.Type}?) && IsNull(json)) return null;");
+                // The input formatter has already trimmed JSON whitespace.
+                Line("if (json.IsEmpty || json[0] != (byte)'{') throw new global::JsonSrcGen.InvalidJsonException(\"Expected a JSON object.\");");
                 Line($"var value = {(isClass ? $"new {root.Type}()" : $"default({root.Type})")};");
                 Line($"EnsureEnd(Converter.FromJson({(isClass ? "" : "ref ")}value, json));");
                 Line("return value;");

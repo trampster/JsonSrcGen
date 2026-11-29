@@ -108,12 +108,13 @@ namespace JsonSrcGen
                             if (rented != null)
                             {
                                 rented.AsSpan(0, length).CopyTo(next);
-                                global::System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                                ReturnBodyBuffer(rented, length);
                             }
                             rented = next;
                         }
-                        buffer.CopyTo(rented.AsSpan(length));
+                        int offset = length;
                         length = required;
+                        buffer.CopyTo(rented.AsSpan(offset, required - offset));
                         if (read.IsCompleted) return Parse(context, index, rented.AsSpan(0, length), encoding);
                     }
                     finally
@@ -124,8 +125,14 @@ namespace JsonSrcGen
             }
             finally
             {
-                if (rented != null) global::System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                if (rented != null) ReturnBodyBuffer(rented, length);
             }
+        }
+
+        static void ReturnBodyBuffer(byte[] buffer, int length)
+        {
+            buffer.AsSpan(0, length).Clear();
+            global::System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
 
 #if NET6_0_OR_GREATER
@@ -174,13 +181,21 @@ namespace JsonSrcGen
                 e is global::System.InsufficientExecutionStackException ||
                 e is global::Microsoft.AspNetCore.Http.BadHttpRequestException))
             {
+                // Resolve logging only on failure and use the current request's services.
+                if (context.HttpContext.RequestServices?.GetService(typeof(global::Microsoft.Extensions.Logging.ILoggerFactory))
+                    is global::Microsoft.Extensions.Logging.ILoggerFactory factory)
+                {
+                    var logger = global::Microsoft.Extensions.Logging.LoggerFactoryExtensions.CreateLogger<global::JsonSrcGen.JsonSrcGenInputFormatter>(factory);
+                    global::Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger, e, "The JSON request body is invalid.");
+                }
                 context.ModelState.TryAddModelError(context.ModelName, "The JSON request body is invalid.");
                 return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Failure();
             }
             finally
             {
-                if (utf8 != null) global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8);
-                if (chars != null) global::System.Buffers.ArrayPool<char>.Shared.Return(chars);
+                // Encoding can throw after writing part of its destination, so clear the entire buffers.
+                if (utf8 != null) global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8, clearArray: true);
+                if (chars != null) global::System.Buffers.ArrayPool<char>.Shared.Return(chars, clearArray: true);
             }
             throw new global::Microsoft.AspNetCore.Http.BadHttpRequestException("Request body too large.", 413);
         }

@@ -27,7 +27,7 @@ namespace JsonSrcGen
         {
             if (_index + (value.Length * 3) > _buffer.Length)
             {
-                ResizeBuffer(value.Length * 3);
+                ResizeBuffer(System.Text.Encoding.UTF8.GetByteCount(value));
             }
 
             _index += System.Text.Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_index));
@@ -39,7 +39,7 @@ namespace JsonSrcGen
         {
             if (_index + (value.Length * 3) > _buffer.Length)
             {
-                ResizeBuffer(value.Length * 3);
+                ResizeBuffer(System.Text.Encoding.UTF8.GetByteCount(value));
             }
 
             _index += System.Text.Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_index));

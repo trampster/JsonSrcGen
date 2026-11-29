@@ -56,16 +56,58 @@ namespace AspNetCoreTests
             Assert.That(body.RootElement.GetProperty("Id").GetInt32(), Is.EqualTo(1));
         }
 
-        [TestCase("""{"Id":1,"ignored":"{"}""", false)]
-        [TestCase("""{"Id":1,"ignored":"{"}""", true)]
-        [TestCase("""{"Id":1,"ignored":"a\",b"}""", false)]
-        [TestCase("""{"Id":1,"ignored":"a\",b"}""", true)]
-        public async Task UnknownStringProperty_CanRejectValidJson(string json, bool validateJson)
+        [TestCase("""{"Id":7,"full_name":"Ada"}""", 7, "Ada")]
+        [TestCase("""{"id":7,"FULL_NAME":"Ada"}""", 0, "")]
+        public async Task PropertyNames_AreCaseSensitiveAndUseCSharpNamesUnlessRenamed(string json, int id, string name)
         {
             var baseline = await Post("/api/item", json, null);
             Assert.That(baseline.Status, Is.EqualTo(HttpStatusCode.OK), baseline.Body);
+            using var baselineBody = JsonDocument.Parse(baseline.Body);
+            Assert.That(baselineBody.RootElement.GetProperty("id").GetInt32(), Is.EqualTo(7));
+            Assert.That(baselineBody.RootElement.GetProperty("name").GetString(), Is.Empty);
+
+            var result = await Post("/api/item", json, false);
+            Assert.That(result.Status, Is.EqualTo(HttpStatusCode.OK), result.Body);
+            using var body = JsonDocument.Parse(result.Body);
+            Assert.That(body.RootElement.GetProperty("Id").GetInt32(), Is.EqualTo(id));
+            Assert.That(body.RootElement.GetProperty("full_name").GetString(), Is.EqualTo(name));
+            Assert.That(body.RootElement.TryGetProperty("id", out _), Is.False);
+            Assert.That(body.RootElement.TryGetProperty("Name", out _), Is.False);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task IntegerProperty_WrapsOnOverflow(bool validateJson)
+        {
+            const string json = """{"Id":99999999999}""";
+            var baseline = await Post("/api/item", json, null);
+            Assert.That(baseline.Status, Is.EqualTo(HttpStatusCode.BadRequest), baseline.Body);
 
             var result = await Post("/api/item", json, validateJson);
+            Assert.That(result.Status, Is.EqualTo(HttpStatusCode.OK), result.Body);
+            using var body = JsonDocument.Parse(result.Body);
+            Assert.That(body.RootElement.GetProperty("Id").GetInt32(), Is.EqualTo(1215752191));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task IntegerProperty_RejectsQuotedNumber(bool validateJson)
+        {
+            const string json = """{"Id":"12"}""";
+            var baseline = await Post("/api/item", json, null);
+            Assert.That(baseline.Status, Is.EqualTo(HttpStatusCode.OK), baseline.Body);
+            using var baselineBody = JsonDocument.Parse(baseline.Body);
+            Assert.That(baselineBody.RootElement.GetProperty("id").GetInt32(), Is.EqualTo(12));
+
+            var result = await Post("/api/item", json, validateJson);
+            Assert.That(result.Status, Is.EqualTo(HttpStatusCode.BadRequest), result.Body);
+        }
+
+        [TestCase("/api/item", """garbage {"Id":1}""")]
+        [TestCase("/api/struct", """garbage {"X":1}""")]
+        public async Task ObjectRoot_RejectsLeadingGarbageWithoutValidation(string route, string json)
+        {
+            var result = await Post(route, json, false);
             Assert.That(result.Status, Is.EqualTo(HttpStatusCode.BadRequest), result.Body);
         }
 

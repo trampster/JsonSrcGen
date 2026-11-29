@@ -59,7 +59,7 @@ namespace JsonSrcGen.GeneratorTests
             }
         }
 
-        static GeneratorRun Run(ISourceGenerator generator, bool withAspNetCore, string? aspNetCoreSetting, string? extraSource = null)
+        internal static GeneratorRun Run(ISourceGenerator generator, bool withAspNetCore, string? aspNetCoreSetting = null, string? extraSource = null)
         {
             var paths = withAspNetCore ? RuntimePaths.AddRange(AspNetCorePaths) : RuntimePaths;
             var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(SampleSource.Code, ParseOptions, path: "Sample.cs") };
