@@ -185,7 +185,31 @@ namespace AspNetCoreTests
             Assert.That(good.Response.StatusCode, Is.EqualTo(HttpStatusCode.OK), good.Body);
         }
 
-        // ---- empty bodies of unknown length ----
+        [TestCase(false, HttpStatusCode.OK)]
+        [TestCase(true, HttpStatusCode.BadRequest)]
+        public async Task InvalidUtf8_OnlyRejectedWhenValidateJsonIsEnabled(bool validateJson, HttpStatusCode expected)
+        {
+            await using var s = await Start(b =>
+            {
+                if (validateJson) b.AddJsonSrcGen(o => o.ValidateJson = true);
+                else b.AddJsonSrcGen();
+            });
+            // 0xFF cannot occur in well-formed UTF-8, even inside a quoted JSON string.
+            var bytes = Utf8.GetBytes("{\"Id\":1,\"full_name\":\"before!after\"}");
+            bytes[Array.IndexOf(bytes, (byte)'!')] = 0xFF;
+            using var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=utf-8");
+            using var response = await s.Client.PostAsync("/api/item", content);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.That(response.StatusCode, Is.EqualTo(expected), body);
+            if (expected == HttpStatusCode.OK)
+            {
+                using var result = JsonDocument.Parse(body);
+                Assert.That(result.RootElement.GetProperty("full_name").GetString(), Is.EqualTo("before\uFFFDafter"));
+            }
+        }
+
+        // ---- empty body handling ----
 
         sealed class UnknownLengthEmpty : HttpContent
         {
@@ -194,27 +218,65 @@ namespace AspNetCoreTests
             protected override bool TryComputeLength(out long length) { length = -1; return false; }
         }
 
-        [Test]
-        public async Task EmptyUnknownLengthBody_AllowEmpty_YieldsDefaultValue()
-        {
-            await using var s = await Start(b => b.AddJsonSrcGen());
-            var request = new HttpRequestMessage(HttpMethod.Post, "/api/empty-allow") { Content = new UnknownLengthEmpty() };
-            request.Headers.TransferEncodingChunked = true;
-            var response = await s.Client.SendAsync(request);
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("null"));
-        }
+        public enum InputMode { SystemTextJson, JsonSrcGenDefault, JsonSrcGenValidated }
 
         [Test]
-        public async Task EmptyUnknownLengthBody_DisallowEmpty_Returns400()
+        public async Task EmptyBodyBehavior_MatchesSystemTextJson(
+            [Values("whitespace", "chunked-empty", "null", "length-zero")] string bodyKind,
+            [Values] bool allowEmpty, [Values] InputMode mode)
         {
-            await using var s = await Start(b => b.AddJsonSrcGen());
-            var request = new HttpRequestMessage(HttpMethod.Post, "/api/empty-disallow") { Content = new UnknownLengthEmpty() };
-            request.Headers.TransferEncodingChunked = true;
-            var response = await s.Client.SendAsync(request);
+            await using var s = await Start(b =>
+            {
+                if (mode == InputMode.JsonSrcGenDefault) b.AddJsonSrcGen();
+                if (mode == InputMode.JsonSrcGenValidated) b.AddJsonSrcGen(o => o.ValidateJson = true);
+            });
+            using var request = new HttpRequestMessage(HttpMethod.Post, allowEmpty ? "/api/empty-allow" : "/api/empty-disallow");
+            if (bodyKind == "chunked-empty")
+            {
+                request.Content = new UnknownLengthEmpty();
+                request.Headers.TransferEncodingChunked = true;
+            }
+            else
+            {
+                var json = bodyKind switch
+                {
+                    "whitespace" => " \t\r\n",
+                    "null" => "null",
+                    "length-zero" => "",
+                    _ => throw new ArgumentOutOfRangeException(nameof(bodyKind))
+                };
+                var bytes = Utf8.GetBytes(json);
+                request.Content = new ByteArrayContent(bytes);
+                request.Content.Headers.ContentLength = bytes.Length;
+                request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
+            }
+
+            using var response = await s.Client.SendAsync(request);
             var body = await response.Content.ReadAsStringAsync();
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), body);
-            Assert.That(body, Does.Not.Contain("The JSON request body is invalid."), "empty body must be NoValue, not a parse failure");
+            // STJ rejects a body that can have bytes but contains no JSON token.
+            bool parseFailure = bodyKind is "whitespace" or "chunked-empty";
+            if (allowEmpty && !parseFailure)
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+                Assert.That(body, Is.EqualTo("null"));
+            }
+            else
+            {
+                Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), body);
+                using var problem = JsonDocument.Parse(body);
+                var errors = problem.RootElement.GetProperty("errors");
+                if (parseFailure && mode == InputMode.SystemTextJson)
+                {
+                    Assert.That(errors.TryGetProperty("$", out _), Is.True, body);
+                }
+                else
+                {
+                    var messages = errors.EnumerateObject().SelectMany(e => e.Value.EnumerateArray()).Select(v => v.GetString());
+                    Assert.That(messages, Does.Contain(parseFailure
+                        ? "The JSON request body is invalid."
+                        : "A non-empty request body is required."));
+                }
+            }
         }
     }
 }

@@ -44,14 +44,14 @@ namespace JsonSrcGen.GeneratorTests
         /// (e.g. unique-name counters) starts as in a new compiler process. Roslyn, including ISourceGenerator, resolves
         /// from the default context.
         /// </summary>
-        internal static GeneratorRun Run(string generatorPath, bool withAspNetCore, string? aspNetCoreSetting = null)
+        internal static GeneratorRun Run(string generatorPath, bool withAspNetCore, string? aspNetCoreSetting = null, string? extraSource = null)
         {
             var context = new GeneratorLoadContext();
             try
             {
                 var assembly = context.LoadFromAssemblyPath(Path.GetFullPath(generatorPath));
                 var generator = (ISourceGenerator)Activator.CreateInstance(assembly.GetType("JsonSrcGen.JsonGenerator", throwOnError: true)!)!;
-                return Run(generator, withAspNetCore, aspNetCoreSetting);
+                return Run(generator, withAspNetCore, aspNetCoreSetting, extraSource);
             }
             finally
             {
@@ -59,11 +59,13 @@ namespace JsonSrcGen.GeneratorTests
             }
         }
 
-        static GeneratorRun Run(ISourceGenerator generator, bool withAspNetCore, string? aspNetCoreSetting)
+        static GeneratorRun Run(ISourceGenerator generator, bool withAspNetCore, string? aspNetCoreSetting, string? extraSource = null)
         {
             var paths = withAspNetCore ? RuntimePaths.AddRange(AspNetCorePaths) : RuntimePaths;
+            var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(SampleSource.Code, ParseOptions, path: "Sample.cs") };
+            if (extraSource != null) trees.Add(CSharpSyntaxTree.ParseText(extraSource, ParseOptions, path: "Stubs.cs"));
             var compilation = CSharpCompilation.Create("Sample",
-                new[] { CSharpSyntaxTree.ParseText(SampleSource.Code, ParseOptions, path: "Sample.cs") },
+                trees,
                 paths.Select(p => MetadataReference.CreateFromFile(p)),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 

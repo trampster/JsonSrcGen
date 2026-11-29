@@ -57,5 +57,19 @@ namespace JsonSrcGen.GeneratorTests
             var snapshot = File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, MasterSnapshot.RelativePath));
             Assert.That(_noMvc.Converter.Replace("\r\n", "\n"), Is.EqualTo(snapshot.Replace("\r\n", "\n")), "Converter differs from the master snapshot; see README.md.");
         }
+
+        [Test]
+        public void Formatter_IsOmitted_WhenBadHttpRequestExceptionIsUnavailable()
+        {
+            // Stubs satisfy every other IsAvailable probe, so only the missing BadHttpRequestException can suppress the formatter.
+            const string stubs = @"
+namespace Microsoft.AspNetCore.Mvc.Formatters { public abstract class TextInputFormatter { } public abstract class TextOutputFormatter { } }
+namespace Microsoft.AspNetCore.Http { public abstract class HttpRequest { public abstract object BodyReader { get; } } }";
+            var run = GeneratorHarness.Run(GeneratorHarness.BranchGeneratorPath, withAspNetCore: false, extraSource: stubs);
+            Assert.That(run.GeneratorDiagnostics, Is.Empty);
+            Assert.That(run.OutputErrors, Is.Empty);
+            Assert.That(run.Sources.ContainsKey(GeneratorHarness.ConverterHint), Is.True, "converter must still be emitted");
+            Assert.That(run.HasFormatter, Is.False, "formatter must be omitted without BadHttpRequestException");
+        }
     }
 }

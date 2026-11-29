@@ -11,6 +11,7 @@ namespace JsonSrcGen
         internal static bool IsAvailable(Compilation compilation) =>
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.Formatters.TextInputFormatter") != null &&
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.Formatters.TextOutputFormatter") != null &&
+            compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.BadHttpRequestException") != null &&
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.HttpRequest")?.GetMembers("BodyReader").OfType<IPropertySymbol>().Any() == true;
 
         internal static bool CanConstruct(INamedTypeSymbol type, Compilation compilation)

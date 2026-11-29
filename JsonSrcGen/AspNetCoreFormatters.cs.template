@@ -168,14 +168,11 @@ namespace JsonSrcGen
                     return ParseUtf8(context, index, utf8.AsSpan(0, global::System.Text.Encoding.UTF8.GetBytes(decoded, utf8)));
                 }
             }
-            catch (global::System.Exception e) when (
-                e is global::JsonSrcGen.InvalidJsonException ||
-                e is global::System.FormatException ||
-                e is global::System.Text.Json.JsonException ||
-                e is global::System.ArgumentException ||
-                e is global::System.IndexOutOfRangeException ||
-                e is global::System.OverflowException ||
-                e is global::System.InvalidCastException)
+            catch (global::System.Exception e) when (!(
+                e is global::System.OperationCanceledException ||
+                e is global::System.OutOfMemoryException ||
+                e is global::System.InsufficientExecutionStackException ||
+                e is global::Microsoft.AspNetCore.Http.BadHttpRequestException))
             {
                 context.ModelState.TryAddModelError(context.ModelName, "The JSON request body is invalid.");
                 return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Failure();
@@ -190,12 +187,10 @@ namespace JsonSrcGen
 
         global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult ParseUtf8(global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterContext context, int index, global::System.ReadOnlySpan<byte> bytes)
         {
+            // MVC's InputFormatter handles Content-Length: 0 before this point, so empty or whitespace-only input here is malformed JSON (System.Text.Json parity).
             if (bytes.StartsWith(global::System.Text.Encoding.UTF8.Preamble)) bytes = bytes.Slice(global::System.Text.Encoding.UTF8.Preamble.Length);
             bytes = global::JsonSrcGen.JsonSrcGenMvcDispatch.TrimLeadingWhitespace(bytes);
-            if (bytes.IsEmpty)
-                return context.TreatEmptyInputAsDefaultValue
-                    ? global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(GetDefaultValueForType(context.ModelType))
-                    : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.NoValue();
+            if (bytes.IsEmpty) throw new global::JsonSrcGen.InvalidJsonException("Expected a JSON value.");
 
             var model = global::JsonSrcGen.JsonSrcGenMvcDispatch.Read(index, context.ModelType, bytes, Options);
             return model == null && !context.TreatEmptyInputAsDefaultValue
@@ -294,6 +289,20 @@ namespace JsonSrcGen
                 throw new global::System.FormatException("Expected a JSON collection with matching outer delimiters.");
         }
 
+#if !NET8_0_OR_GREATER
+        static readonly global::System.Text.UTF8Encoding StrictUtf8 = new global::System.Text.UTF8Encoding(false, true);
+#endif
+
+        static void ValidateUtf8(global::System.ReadOnlySpan<byte> json)
+        {
+#if NET8_0_OR_GREATER
+            if (!global::System.Text.Unicode.Utf8.IsValid(json)) throw new global::JsonSrcGen.InvalidJsonException("The request body is not valid UTF-8.");
+#else
+            try { StrictUtf8.GetCharCount(json); }
+            catch (global::System.ArgumentException) { throw new global::JsonSrcGen.InvalidJsonException("The request body is not valid UTF-8."); }
+#endif
+        }
+
         static void ValidateDocument(global::System.ReadOnlySpan<byte> json, int maxDepth)
         {
             var reader = new global::System.Text.Json.Utf8JsonReader(json, new global::System.Text.Json.JsonReaderOptions { MaxDepth = maxDepth });
@@ -310,7 +319,11 @@ namespace JsonSrcGen
 
         internal static object? Read(int index, global::System.Type modelType, global::System.ReadOnlySpan<byte> json, global::JsonSrcGen.JsonSrcGenFormatterOptions options)
         {
-            if (options.ValidateJson) ValidateDocument(json, options.MaxDepth);
+            if (options.ValidateJson)
+            {
+                ValidateUtf8(json);
+                ValidateDocument(json, options.MaxDepth);
+            }
             switch (index)
             {
 /*ReadCases*/                default: throw new global::System.InvalidOperationException("Unsupported JsonSrcGen input type.");

@@ -5,7 +5,7 @@ Note: Requires the .NET 5 to run.
 
 ## ASP.NET Core
 
-To use JsonSrcGen for MVC controller request and response bodies, reference JsonSrcGen in the project that defines your JSON types and references ASP.NET Core MVC. The generated input and output formatter types and the `AddJsonSrcGen` extension are internal to that assembly. If the MVC app and JSON types are in the same project, register the formatters at startup:
+To use JsonSrcGen for MVC controller request and response bodies, reference JsonSrcGen in the project that defines your JSON types and references ASP.NET Core MVC 5.0 or later. The generated input and output formatter types and the `AddJsonSrcGen` extension are internal to that assembly. If the MVC app and JSON types are in the same project, register the formatters at startup:
 
 ```csharp
 using JsonSrcGen;
@@ -60,7 +60,7 @@ services.AddControllers().AddJsonSrcGen(options =>
 });
 ```
 
-- `ValidateJson` defaults to `false`. Set it to `true` to have `Utf8JsonReader` check that the full body contains exactly one syntactically valid JSON value. This checks JSON grammar, not whether the body conforms to a model or schema.
+- `ValidateJson` defaults to `false`. Set it to `true` to reject invalid UTF-8 and use `Utf8JsonReader` to check that the full body contains exactly one syntactically valid JSON value. This checks JSON grammar, not whether the body conforms to a model or schema.
 - `MaxDepth` sets the nesting limit for that validation pass only. It defaults to `64` and must be positive. It does not configure System.Text.Json’s MVC formatters.
 
 With `ValidateJson` off, the checks depend on the root type:
@@ -69,14 +69,18 @@ With `ValidateJson` off, the checks depend on the root type:
 - Container roots check for the expected opening and closing delimiters at the first and last non-whitespace positions, or for the literal `null`. That check does not validate the entire grammar or reject all trailing values: a trailing value that ends with the same closing delimiter can pass.
 - `[Json]` classes and structs check that only whitespace remains after the converter reads the value. This does not validate the interior; for example, a model with an integer `Id` property may accept `{"Id":notanumber}`.
 
-Parse errors become MVC model errors with the message “The JSON request body is invalid.” With `[ApiController]`, invalid model state produces HTTP 400 by default. The response does not echo the converter exception or request text. Internally, the existing converter can construct an `InvalidJsonException` message from the remaining body, so an invalid request can still allocate O(body size) for that message.
+A whitespace-only body and a chunked body that ends without any bytes are parse errors, even with `EmptyBodyBehavior.Allow`. A request with `Content-Length: 0` is instead handled by MVC’s normal empty-body policy. For a nullable model, a JSON `null` binds to `null` when an empty body is allowed; otherwise the formatter reports no value and MVC can report a required-body error.
+
+Parse errors become MVC model errors with the message “The JSON request body is invalid.” With `[ApiController]`, invalid model state produces HTTP 400 by default. The response does not echo the converter exception or request text.
 
 #### Known differences from System.Text.Json
 
 These behaviors come from the existing JsonSrcGen converter; the MVC feature does not change them. Compared with MVC’s default System.Text.Json settings:
 
 - For an integer `Id` property, `{"Id":1e2}` binds `Id` to `1`, even with `ValidateJson` enabled. System.Text.Json rejects exponent notation for this integer property.
+- An empty property name (`""`) is legal JSON, but some generated models cannot look it up and return HTTP 400. This also applies to those models inside collections.
 - A string value for an unknown property can cause valid JSON to return HTTP 400, even with `ValidateJson` enabled. For example, the converter can misread an unmatched brace or an escaped quote followed by a comma when skipping that property.
+- By default, invalid UTF-8 in strings is replaced with U+FFFD rather than rejected. `ValidateJson` rejects invalid UTF-8 anywhere in the body.
 - By default the converter may accept invalid escapes such as `\x` in a string or a trailing comma in an array. `ValidateJson` rejects these.
 
 Enable `ValidateJson` to check the JSON grammar of untrusted requests. It does not fix integer binding or change how the converter skips unknown properties. Use System.Text.Json where you need its binding behavior.
@@ -86,6 +90,8 @@ Enable `ValidateJson` to check the JSON grammar of untrusted requests. It does n
 The input formatter needs the entire request body in a contiguous buffer before parsing. A complete, single-segment read is parsed in place; otherwise the formatter rents a buffer. A known `Content-Length` can size the initial rental up to 64 KiB, unless more bytes have already arrived. This is a cap on the initial size hint, not a request size limit. Subsequent growth follows the bytes received. An individual buffer may have roughly twice the capacity currently needed during growth. This is not a bound on total memory: `ArrayPool` can round up rental sizes, both buffers coexist during a copy, and UTF-16 input needs additional pooled buffers for transcoding.
 
 The output formatter builds the entire response before writing it. The converter’s pre-existing thread-static builders retain their peak capacity on each thread for its lifetime, which can be as long as the process lifetime. Large requests and responses can therefore have a lasting effect on memory usage.
+
+A failed parse can allocate O(body size) for the existing converter’s `InvalidJsonException` message, even though the client sees only a generic error. For an ASCII request near Kestrel’s `MaxRequestBodySize`, the UTF-16 message alone can use roughly twice that limit in bytes per bad request. Account for concurrent malformed requests when sizing the service against denial of service.
 
 Set Kestrel’s `MaxRequestBodySize` and limit the number of concurrent requests that can buffer large bodies. Choose both limits together to fit your memory budget.
 
