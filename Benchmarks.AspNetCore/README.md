@@ -4,37 +4,21 @@ Evidence for the generated ASP.NET Core integration (issue #50 / PR #76): one ge
 (`JsonSrcGenInputFormatter`/`JsonSrcGenOutputFormatter`, template `JsonSrcGen/AspNetCoreFormatters.cs.template`) with a type -> index dispatch and a direct `JsonConverter` call.
 This round replaces the earlier hand-written-candidate suites (review finding S8): the read, write and end-to-end suites now call the **real generated formatters**.
 
-## Review follow-up: completed reads, Windows recheck, and Linux/load
+## How to read the numbers
 
-The tables below this section are historical; do not treat their relative rankings as a post-change rerun.
+* **Compare rows only within one table** (one BDN invocation, one session). Absolute numbers drift by tens of percent between sessions on this laptop.
+* Ratios are stated with uncertainty: ± is the propagated BenchmarkDotNet 99.9% error of the two means. **Where the interval contains 1, the text says "no measurable difference"**; this is not a claim of equality. Many Kestrel rows have StdDev 5–20% of the mean (multimodal), so small differences are not resolvable there.
+* "CL" in read rows means *request* Content-Length; "Chunked" in Kestrel rows is the request framing.
 
-### Windows MediumRun (.NET 10.0.15)
+## Same-session evidence at HEAD
 
-The [completed-read fixture](results/followup-windows-completed-bdn.md) presents the identical contiguous body to the generated formatter in two ways. Setup checks the parsed model and observes `ArrayPoolEventSource.BufferRented` outside timing: completed with data takes one read and **zero rents**; incomplete with data followed by an empty completed read takes two reads and **one rent**. This proves the contiguous zero-copy branch was exercised, not that transport reads normally reach it. Managed bytes are identical because the alternative rents from a warm pool.
+Everything in the Read, ReadCompleted and Kestrel sections was measured at HEAD (`a103398`) in one session, each class in a **single** BenchmarkDotNet MediumRun invocation (so every host/variant being compared ran back to back, on the same build): Kestrel 36/36 cases, ShippedFormatterRead 24/24, ShippedFormatterReadCompleted 4/4. The earlier split follow-up reports (separate invocations per host, older read path) and the "historical vs follow-up" regression-flag table were superseded and removed. Only the load harness ([Windows](results/followup-windows-load.md), [WSL2](results/followup-linux-load.md)) and the Content-Length probes were kept; they were measured before the final read path and are not same-session with the tables below.
 
-| Payload | Copy mean | Completed mean | Allocated either way |
-|---|---:|---:|---:|
-| Small (110 B) | 0.980 µs | 0.738 µs | 232 B |
-| Large (115,393 B) | 351.2 µs | 325.6 µs | 144,704 B |
+Headline (ratios vs the comparison named, ± propagated 99.9% error):
+* Read formatter, Large: STJ reflection takes 2.64 ± 0.08x as long as the shipped formatter (2.56 ± 0.12x for STJ source-gen); vs the hand stream variant, **no measurable difference**.
+* Kestrel Large chunked: shipped 0.65 ± 0.03 of STJ reflection; Large fixed 0.81 ± 0.10; Small 0.84 ± 0.12 (both framings). Details and the controls are in the Kestrel table.
+* `ValidateJson=true` costs +144–179 ns on Small and +125–127 µs (+62–64%) on Large; `ValidateJson=false` is the default behaviour.
 
-The completed fixture was faster by point estimate (25% small, 7% large), but both cases were noisy; the run is stronger evidence for eliminating the rent/copy than for a specific speedup.
-
-The Windows MediumRun recheck covers all 16 ShippedFormatterRead cases, split by method: [shipped](results/followup-windows-read-bdn.md), [hand stream](results/followup-windows-read-hand-bdn.md), [STJ reflection](results/followup-windows-read-stjreflection-bdn.md), and [STJ source-gen](results/followup-windows-read-stjsourcegen-bdn.md). All measured shipped read means were lower than the STJ means, but separate runs limit the accuracy of the ratios. The historical comparison below lists the shipped rows. **Bold** marks an observed increase >10%. CL in read rows means *request* Content-Length.
-
-All 36 Kestrel cases also finished: [shipped](results/followup-windows-kestrel-bdn.md), [STJ hosts](results/followup-windows-kestrel-stj-bdn.md), [pipe framing controls](results/followup-windows-kestrel-pipe-bdn.md), [hand-reader controls](results/followup-windows-kestrel-hand-bdn.md), and [ToArray controls](results/followup-windows-kestrel-toarray-bdn.md). Shipped beat both STJ hosts on Large by point estimate (fixed: 1.364 vs 1.855–2.429 ms; chunked: 1.023 vs 1.468–1.510 ms), but not on Small (fixed: 302 vs 222–297 µs; chunked: 336 vs 245–292 µs). Small shipped-read/hand-output controls ran at 113–121 µs in a separate batch; they share the shipped input path, so the Small old/new difference is not sufficient to attribute the slowdown to the reader. The Windows pipe controls reproduced a Large mean penalty with response Content-Length (fixed 2.347 vs 1.984 ms; chunked 3.057 vs 1.195 ms); the no-header ToArray control allocated 489–492 KiB vs 376–379 KiB shipped.
-
-| Case | Historical mean (µs) | Follow-up mean (µs) | Change | Follow-up allocation |
-|---|---:|---:|---:|---:|
-| Read Small, no CL | 0.887 | 1.225 | **+38%** | 776 B |
-| Read Small, CL | 0.922 | 1.176 | **+28%** | 776 B |
-| Read Large, no CL | 206.760 | 289.635 | **+40%** | 145,248 B |
-| Read Large, CL | 200.386 | 344.578 | **+72%** | 145,248 B |
-| Kestrel Small, fixed | 119.8 | 301.5 | **+152%** | 6.95 KiB |
-| Kestrel Small, chunked | 150.2 | 336.1 | **+124%** | 8.04 KiB |
-| Kestrel Large, fixed | 1,151.6 | 1,363.7 | **+18%** | 376.10 KiB |
-| Kestrel Large, chunked | 961.9 | 1,023.1 | +6% | 379.18 KiB |
-
-These are regression **flags**, not a causal estimate of the read change: the historical build was not interleaved, BDN found multimodal cases, and the same machine showed large run-to-run drift. The unchanged hand-stream control also rose to 265.171/338.718 µs for Large without/with request CL (historical 207.509/201 µs), supporting a substantial common environment effect. The shipped Large means are 9% and 2% above the hand control in these separate runs. Read allocations were unchanged. The new strategy can rent and copy again as an incomplete body grows rather than pre-sizing from the declared length; unchanged managed allocations do not rule out that cost. An alternating old/new run with identical fixtures and contemporaneous controls is needed to isolate it.
 
 ### 64 concurrent clients
 
@@ -47,7 +31,7 @@ These are regression **flags**, not a causal estimate of the read change: the hi
 
 [Linux probe](results/followup-linux-probe.md) and [Windows probe](results/followup-windows-probe.txt), each 2,000 samples per pass. For Large with a fixed-length **request**, the hand pipe controls differ only by adding a **response** Content-Length: Windows p90 was 15.23 ms with the header vs 7.73 ms without (added-header repeat 11.11 ms; shipped repeat 1.70 ms); Ubuntu/WSL2 p90 was 0.92 vs 0.96 ms (added-header repeat 1.16 ms). The fixed-request stall reproduced on this Windows host, not in this Linux environment; this doesn't establish a universal OS boundary or mechanism. Large chunked requests were noisier. On WSL2 Large fixed, shipped p50/p90/p99 was 0.63/0.97/1.78 ms vs 1.06/1.48/2.40 for STJ source-gen and 1.65/4.96/6.08 for the initial STJ reflection pass (repeat 0.97/1.34/2.18). Small fixed and Large chunked do not show a consistent shipped win across percentiles and passes.
 
-**Contention:** the preflight command-line check found no foreign `cb-paper`/`cb-head` BDN process (zero wait) before each of the completed-read, read, Kestrel, Windows probe/load and WSL2 probe/load suites. This was not continuous monitoring and does not rule out other load, thermal drift or WSL scheduling noise.
+**Contention:** see "Machine contention" below. The load and probe suites above were gated by a pre-flight process check only (no foreign `cb-paper`/`cb-head` BDN process found, zero wait); this does not rule out other load, thermal drift or WSL scheduling noise.
 
 ## Historical benchmark suites
 
@@ -57,13 +41,14 @@ These are regression **flags**, not a causal estimate of the read change: the hi
 | B | `MvcInputFormatterSelection`, `MvcOutputFormatterSelection` | MVC's formatter selection with 1 vs N formatters, real MVC types |
 | Read | `ShippedFormatterRead` | real `JsonSrcGenInputFormatter.ReadAsync(InputFormatterContext)` vs hand variant vs STJ formatter |
 | Write | `ShippedFormatterWrite` | real `JsonSrcGenOutputFormatter.WriteAsync(OutputFormatterWriteContext)` vs hand variants vs STJ formatter |
+| Read (completed body) | `ShippedFormatterReadCompleted` | the shipped read's zero-copy branch vs copy path on identical bodies |
 | Kestrel | `Kestrel` | real Kestrel on 127.0.0.1 (HTTP/1.1), MVC echo controller, shared keep-alive `HttpClient` |
 
 Run (BDN children need the same SDK/runtime as the parent; with the repo-local toolchain set `DOTNET_ROOT` and put it first on PATH):
 `dotnet run -c Release -- --filter "*Kestrel*"` (also `*ShippedFormatterRead*`, `*ShippedFormatterWrite*`, `*MvcInput*` `*MvcOutput*`, `*TypeDispatch*`).
 `dotnet run -c Release -- --probe` runs a stopwatch-percentile diagnostic over sequential Kestrel round trips (large payload).
 All suites use `[MediumRunJob]` (2 launches x 15 iterations, 10 warm-ups). The project uses the working-tree generator (`../JsonSrcGen/JsonSrcGen.csproj`; override with `JsonSrcGenProjectPath`).
-Raw reports (Kestrel was rerun after dropping the response header; other suites are from the original run; `results/regression/` and [REGRESSION.md](REGRESSION.md) are untouched): [results/](results/).
+Raw reports: [results/](results/). The Read, ReadCompleted and Kestrel reports are from the single same-session HEAD run described below; the Write, MVC-selection and TypeDispatch reports are older and were not rerun. [REGRESSION.md](REGRESSION.md) and `results/regression/` hold the serializer regression evidence.
 
 ## Environment
 
@@ -81,53 +66,80 @@ WarmupCount=10
 Hand-written candidate formatters live in [Harness.cs](Harness.cs); they register the same 3 media types and 2 encodings as the shipped ones.
 Payload: model `Item` {int, string (renamed on the wire with `[JsonName("item_name")]`/`[JsonPropertyName("item_name")]`), double, bool, DateTime}. Small = 1 item (~120 B request), Large = 1000 items (~115 KB).
 
-### Machine contention (checked before each suite)
+### Machine contention (checked before and during each suite)
 
-Before each suite a script checked `Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'"` for foreign BenchmarkDotNet processes (cb-paper/cb-head/BDN command lines; idle MSBuild nodes ignored) and re-checked after it. No foreign BDN process was found at any point; no waiting was necessary.
+For the HEAD-session suites (Kestrel, ShippedFormatterRead, ShippedFormatterReadCompleted, run back to back by one script) the process list was checked (Win32_Process command lines mentioning BenchmarkDotNet, `--benchmarkName`, `anonymousPipes`, `cb-paper`, `cb-head`, `Benchmarks.AspNetCore` or `Benchmarks.Serializers`, excluding the suite's own process tree) before each suite and every ~20 s during it: **0 foreign processes in the 3 preflight checks (no waiting) and in all 120 in-run samples**. The log is [results/regression/round4/contention-runlog-hf.txt](results/regression/round4/contention-runlog-hf.txt). This only detects other BenchmarkDotNet/CuriousBenchmarks processes: other agents' builds, browsers, antivirus, thermal/boost state and non-BDN load cannot be excluded, so the error bars are the real evidence of steadiness. The load/probe suites in the follow-up section above were checked only by a pre-flight check (no continuous sampling).
 
-| Suite | Finished | Wall time | Contention |
+| Suite | Finished (local, 2026-11-29) | Wall time | Foreign BDN processes seen |
 |---|---|---|---|
-| Kestrel (before dropping Content-Length) | 19:34 | 21 min | quiet at start and end |
-| Kestrel (current) | 22:49 EST, 2026-11-28 | ~20 min | quiet at start and end |
-| Read + Write | 19:50 | 17 min | quiet at start and end |
-| B (MVC selection) | 20:27 | 37 min | quiet at start and end |
-| A (type dispatch) | 22:22 | 1 h 55 min | quiet at start and end |
+| Kestrel (36 cases, one invocation) | 02:16 | 17.6 min | none (preflight + 51 samples) |
+| ShippedFormatterRead (24 cases, one invocation) | 02:35 | 19.0 min | none (preflight + 56 samples) |
+| ShippedFormatterReadCompleted | 02:40 | 4.4 min | none (preflight + 13 samples) |
 
-An identical-code preliminary run of Kestrel/Read/Write (also quiet) is not kept, but is cited where it disagrees: absolute numbers drifted by up to ~45% between the two runs on this laptop (e.g. small read 604 vs 887 ns, no foreign BDN). Treat absolutes as ±30%; ratios inside one table are more stable. The Kestrel small-payload rows have StdDev 10-25% of the mean, so differences below ~25% there are not significant.
+Older suites below (Write, MVC selection, TypeDispatch) are from earlier sessions (2026-11-28), with a before/after process-list check only; absolute numbers drifted by up to ~45% between identical-code sessions on this laptop (e.g. small read 604 vs 887 ns), so treat absolutes across sessions as +/-30% and compare only within one table.
+Setups verify behaviour first: every formatter returns the expected value / output; Kestrel hosts check formatter registration order, wire casing (JsonSrcGen keeps CLR names, MVC's STJ is camelCase; both honour `item_name`), that the shipped input formatter produced its own model-state error on malformed JSON, and call counts for the hand formatters.
 Setups verify behaviour first: every formatter returns the expected value / output; Kestrel hosts check formatter registration order, wire casing (JsonSrcGen keeps CLR names, MVC's STJ is camelCase; both honour `item_name`), that the shipped input formatter produced its own model-state error on malformed JSON, and call counts for the hand formatters.
 
-## Read: real `JsonSrcGenInputFormatter` (MediumRun)
+## Read: real `JsonSrcGenInputFormatter` (MediumRun, one invocation at HEAD)
 
 The body is a `StreamPipeReader` with 4 KB segments (Kestrel's block size), exposed as `Request.BodyReader` and, via `AsStream`, as `Request.Body`; the `InputFormatterContext` has real `ModelMetadata` (`EmptyModelMetadataProvider`) and a `ModelStateDictionary`. The reader is created per invocation for every variant.
-`Hand_StreamToContentLengthPooledBuffer` = hand `TextInputFormatter` reading `Request.Body` into one Content-Length-sized pooled buffer (growing buffer when chunked). STJ = MVC's `SystemTextJsonInputFormatter` (reflection, and with `JsonSerializerContext`).
+`Hand_StreamToContentLengthPooledBuffer` = hand `TextInputFormatter` reading `Request.Body` into one Content-Length-sized pooled buffer (growing buffer when chunked). STJ = MVC's `SystemTextJsonInputFormatter` (reflection, and with `JsonSerializerContext`). `Shipped_ValidateJson_True/False` = the shipped formatter with `JsonSrcGenFormatterOptions.ValidateJson` explicitly on/off; the unsuffixed `Shipped_JsonSrcGenInputFormatter` uses default options.
 
-| Method                                 | Payload         | ContentLength | Mean         | Error        | StdDev       | Median       | Ratio | RatioSD | Gen0    | Gen1   | Allocated | Alloc Ratio |
-|--------------------------------------- |---------------- |-------------- |-------------:|-------------:|-------------:|-------------:|------:|--------:|--------:|-------:|----------:|------------:|
-| **Shipped_JsonSrcGenInputFormatter**       | **Small_1Item**     | **False**         |     **887.0 ns** |    **105.05 ns** |    **147.26 ns** |     **785.0 ns** |  **1.02** |    **0.23** |  **0.0610** |      **-** |     **776 B** |        **1.00** |
-| Hand_StreamToContentLengthPooledBuffer | Small_1Item     | False         |     875.2 ns |     70.86 ns |    103.87 ns |     809.5 ns |  1.01 |    0.19 |  0.0610 |      - |     776 B |        1.00 |
-| STJ_InputFormatter_Reflection          | Small_1Item     | False         |   1,643.8 ns |     41.54 ns |     59.57 ns |   1,629.8 ns |  1.90 |    0.29 |  0.0839 |      - |    1072 B |        1.38 |
-| STJ_InputFormatter_SourceGen           | Small_1Item     | False         |   1,595.4 ns |     22.49 ns |     32.96 ns |   1,590.0 ns |  1.84 |    0.28 |  0.0839 |      - |    1072 B |        1.38 |
-|                                        |                 |               |              |              |              |              |       |         |         |        |           |             |
-| **Shipped_JsonSrcGenInputFormatter**       | **Small_1Item**     | **True**          |     **922.2 ns** |    **142.37 ns** |    **208.68 ns** |     **812.3 ns** |  **1.04** |    **0.29** |  **0.0610** |      **-** |     **776 B** |        **1.00** |
-| Hand_StreamToContentLengthPooledBuffer | Small_1Item     | True          |     726.0 ns |     13.25 ns |     18.14 ns |     728.5 ns |  0.82 |    0.14 |  0.0610 |      - |     776 B |        1.00 |
-| STJ_InputFormatter_Reflection          | Small_1Item     | True          |   1,658.4 ns |     21.37 ns |     30.65 ns |   1,661.3 ns |  1.87 |    0.31 |  0.0839 |      - |    1072 B |        1.38 |
-| STJ_InputFormatter_SourceGen           | Small_1Item     | True          |   1,682.9 ns |     38.04 ns |     55.76 ns |   1,659.4 ns |  1.89 |    0.32 |  0.0839 |      - |    1072 B |        1.38 |
-|                                        |                 |               |              |              |              |              |       |         |         |        |           |             |
-| **Shipped_JsonSrcGenInputFormatter**       | **Large_1000Items** | **False**         | **206,760.3 ns** |  **1,892.04 ns** |  **2,652.38 ns** | **206,010.3 ns** |  **1.00** |    **0.02** | **11.4746** | **4.1504** |  **145248 B** |        **1.00** |
-| Hand_StreamToContentLengthPooledBuffer | Large_1000Items | False         | 207,508.7 ns |  2,575.07 ns |  3,609.89 ns | 206,571.6 ns |  1.00 |    0.02 | 11.4746 | 4.1504 |  145248 B |        1.00 |
-| STJ_InputFormatter_Reflection          | Large_1000Items | False         | 557,135.6 ns | 24,276.41 ns | 36,335.79 ns | 543,763.2 ns |  2.70 |    0.18 |  9.7656 | 3.9063 |  146743 B |        1.01 |
-| STJ_InputFormatter_SourceGen           | Large_1000Items | False         | 520,994.0 ns |  7,228.87 ns | 10,819.83 ns | 521,943.9 ns |  2.52 |    0.06 | 11.2305 | 4.8828 |  146743 B |        1.01 |
-|                                        |                 |               |              |              |              |              |       |         |         |        |           |             |
-| **Shipped_JsonSrcGenInputFormatter**       | **Large_1000Items** | **True**          | **200,385.6 ns** |  **4,479.80 ns** |  **6,280.05 ns** | **201,238.1 ns** |  **1.00** |    **0.05** | **11.4746** | **4.1504** |  **145248 B** |        **1.00** |
-| Hand_StreamToContentLengthPooledBuffer | Large_1000Items | True          | 200,623.3 ns |  1,926.05 ns |  2,762.29 ns | 201,179.8 ns |  1.00 |    0.04 | 11.4746 | 4.1504 |  145248 B |        1.00 |
-| STJ_InputFormatter_Reflection          | Large_1000Items | True          | 527,881.7 ns |  5,930.00 ns |  8,504.63 ns | 528,866.0 ns |  2.64 |    0.10 | 11.2305 | 4.8828 |  146743 B |        1.01 |
-| STJ_InputFormatter_SourceGen           | Large_1000Items | True          | 520,670.5 ns |  8,784.55 ns | 12,876.29 ns | 521,161.2 ns |  2.60 |    0.11 |  9.7656 | 3.9063 |  146743 B |        1.01 |
+The whole `ShippedFormatterRead` class (all 24 cases) ran in one BDN invocation at HEAD `a103398`, 2026-11-29 02:16–02:35 local. Ratio vs the default shipped formatter in the same group, ± from propagated BDN 99.9% errors; "no measurable difference" where the interval contains 1.
+
+| Method | Payload / request Content-Length | Mean ± error | Ratio vs shipped | Verdict | Allocated |
+|---|---|---:|---:|---|---:|
+| Shipped_JsonSrcGenInputFormatter | Small_1Item / False | 735.8 ns ± 12.7 ns | 1.00 | (baseline) | 776 B |
+| Shipped_ValidateJson_True | Small_1Item / False | 877.3 ns ± 26.9 ns | 1.19 ± 0.04 | slower 19% | 776 B |
+| Shipped_ValidateJson_False | Small_1Item / False | 733.0 ns ± 9.6 ns | 1.00 ± 0.02 | no measurable difference | 776 B |
+| Hand_StreamToContentLengthPooledBuffer | Small_1Item / False | 763.2 ns ± 8.8 ns | 1.04 ± 0.02 | slower 4% | 776 B |
+| STJ_InputFormatter_Reflection | Small_1Item / False | 1.58 µs ± 43.0 ns | 2.15 ± 0.07 | slower 115% | 1072 B |
+| STJ_InputFormatter_SourceGen | Small_1Item / False | 1.55 µs ± 75.1 ns | 2.10 ± 0.11 | slower 110% | 1072 B |
+| Shipped_JsonSrcGenInputFormatter | Small_1Item / True | 782.7 ns ± 9.4 ns | 1.00 | (baseline) | 776 B |
+| Shipped_ValidateJson_True | Small_1Item / True | 980.1 ns ± 29.0 ns | 1.25 ± 0.04 | slower 25% | 776 B |
+| Shipped_ValidateJson_False | Small_1Item / True | 800.8 ns ± 12.2 ns | 1.02 ± 0.02 | slower 2% | 776 B |
+| Hand_StreamToContentLengthPooledBuffer | Small_1Item / True | 716.0 ns ± 14.4 ns | 0.91 ± 0.02 | faster 9% | 776 B |
+| STJ_InputFormatter_Reflection | Small_1Item / True | 1.58 µs ± 25.0 ns | 2.02 ± 0.04 | slower 102% | 1072 B |
+| STJ_InputFormatter_SourceGen | Small_1Item / True | 1.56 µs ± 71.4 ns | 2.00 ± 0.09 | slower 100% | 1072 B |
+| Shipped_JsonSrcGenInputFormatter | Large_1000Items / False | 199.5 µs ± 5.76 µs | 1.00 | (baseline) | 145248 B |
+| Shipped_ValidateJson_True | Large_1000Items / False | 328.6 µs ± 6.03 µs | 1.65 ± 0.06 | slower 65% | 145248 B |
+| Shipped_ValidateJson_False | Large_1000Items / False | 203.2 µs ± 3.66 µs | 1.02 ± 0.03 | no measurable difference | 145248 B |
+| Hand_StreamToContentLengthPooledBuffer | Large_1000Items / False | 202.7 µs ± 3.26 µs | 1.02 ± 0.03 | no measurable difference | 145248 B |
+| STJ_InputFormatter_Reflection | Large_1000Items / False | 526.6 µs ± 6.39 µs | 2.64 ± 0.08 | slower 164% | 146743 B |
+| STJ_InputFormatter_SourceGen | Large_1000Items / False | 510.5 µs ± 18.58 µs | 2.56 ± 0.12 | slower 156% | 146743 B |
+| Shipped_JsonSrcGenInputFormatter | Large_1000Items / True | 200.6 µs ± 5.58 µs | 1.00 | (baseline) | 145248 B |
+| Shipped_ValidateJson_True | Large_1000Items / True | 326.4 µs ± 3.22 µs | 1.63 ± 0.05 | slower 63% | 145248 B |
+| Shipped_ValidateJson_False | Large_1000Items / True | 199.0 µs ± 3.37 µs | 0.99 ± 0.03 | no measurable difference | 145248 B |
+| Hand_StreamToContentLengthPooledBuffer | Large_1000Items / True | 196.6 µs ± 6.38 µs | 0.98 ± 0.04 | no measurable difference | 145248 B |
+| STJ_InputFormatter_Reflection | Large_1000Items / True | 511.7 µs ± 13.66 µs | 2.55 ± 0.10 | slower 155% | 146743 B |
+| STJ_InputFormatter_SourceGen | Large_1000Items / True | 507.2 µs ± 10.96 µs | 2.53 ± 0.09 | slower 153% | 146743 B |
 
 Raw: [results/Benchmarks.AspNetCore.ShippedFormatterRead-report-github.md](results/Benchmarks.AspNetCore.ShippedFormatterRead-report-github.md)
 
-* The reviewer's claim (hand Stream/Content-Length buffer 253 vs 579 ns small, 183 vs 198 us large) is **not reproduced** once the real formatter and a real pipe are used: shipped and hand tie for large (207 vs 207 us; 200 vs 201 us) and for small without Content-Length (887 vs 875 ns).
-* The one consistent difference: small body **with** Content-Length, hand is 10-18% faster (726 vs 922 ns here; 595 vs 661 ns in the preliminary run), i.e. ~70-200 ns. The opposite sign appeared without Content-Length in the preliminary run (hand 7% slower), so this is a small effect at best. In the Kestrel suite (round trip ~110 us) it is invisible.
-* Both are 1.9x (small) and 2.5-2.7x (large) faster than the STJ formatter; allocation is equal to hand and 28% below STJ for small.
+### ValidateJson cost (read path)
+| Payload | request CL | ValidateJson=false | ValidateJson=true | Cost of validation |
+|---|---|---:|---:|---:|
+| Small (~120 B) | no | 733.0 ± 9.6 ns | 877.3 ± 26.9 ns | +144 ns (+19%, ratio 1.20 ± 0.04) |
+| Small | yes | 800.8 ± 12.2 ns | 980.1 ± 29.0 ns | +179 ns (+22%, ratio 1.22 ± 0.04) |
+| Large (115,393 B) | no | 203.2 ± 3.7 µs | 328.6 ± 6.0 µs | +125 µs (+62%, ratio 1.62 ± 0.04) |
+| Large | yes | 199.0 ± 3.4 µs | 326.4 ± 3.2 µs | +127 µs (+64%, ratio 1.64 ± 0.04) |
+
+Allocations are identical with and without validation (776 B / 145,248 B). The validation pass costs roughly 1.1 ns/byte (about 0.9 GB/s) on this machine. `ValidateJson=false` is not measurably different from the default formatter (default is no validation).
+
+### Reading the table
+* Shipped vs hand stream: **no measurable difference** on Large (1.02 ± 0.03 without request Content-Length, 0.98 ± 0.04 with it). On Small the hand variant is 4% slower without Content-Length (1.04 ± 0.02) and 9% faster with it (0.91 ± 0.02), about 30–70 ns either way; that is a micro-level effect that is invisible in the Kestrel suite (round trip ≈ 110 µs).
+* Shipped vs STJ formatter: 2.0–2.2x (Small) and 2.5–2.6x (Large) faster; allocation equal to hand and 28% below STJ for Small.
+* The reviewer's claim (hand Stream/Content-Length buffer 253 vs 579 ns small, 183 vs 198 us large) is **not reproduced** once the real formatter and a real pipe are used.
+
+### Completed-body fixture (zero-copy branch)
+`ShippedFormatterReadCompleted` (whole class, separate invocation at HEAD, 02:35–02:40) presents the identical contiguous body to the generated formatter in two ways. Setup checks the parsed model and observes `ArrayPoolEventSource.BufferRented` outside timing: completed with data takes one read and **zero rents**; incomplete with data then an empty completed read takes two reads and **one rent**. This proves the zero-copy branch is exercised, not that transport reads normally reach it (Kestrel/`StreamPipeReader` do not report completion with data).
+
+| Payload | Copy path | Zero-copy path | Ratio | Verdict | Allocated either way |
+|---|---:|---:|---:|---|---:|
+| Small (110 B) | 560.4 ± 9.3 ns | 501.5 ± 8.2 ns | 0.90 ± 0.02 | faster 10% | 232 B |
+| Large (115,393 B) | 191.3 ± 3.9 µs | 186.6 ± 1.6 µs | 0.98 ± 0.02 | faster 2.5% (borderline) | 144,704 B |
+
+Raw: [results/Benchmarks.AspNetCore.ShippedFormatterReadCompleted-report-github.md](results/Benchmarks.AspNetCore.ShippedFormatterReadCompleted-report-github.md)
 
 ## Write: real `JsonSrcGenOutputFormatter` before dropping Content-Length (MediumRun)
 
@@ -154,63 +166,66 @@ Raw: [results/Benchmarks.AspNetCore.ShippedFormatterWrite-report-github.md](resu
 * Large: shipped is **1.39x faster** than ToArray (245 vs 340 us) and allocates 160 B instead of 116 KB (the ToArray copy lands on the LOH). Shipped is 1.2x (small) and 1.36x (large) faster than the STJ output formatter.
 * Omitting Content-Length costs nothing in this micro suite (1.642 us / 256 us), see Kestrel for why it matters.
 
-## Kestrel: real server end-to-end (MediumRun)
+## Kestrel: real server end-to-end (MediumRun, one invocation at HEAD)
 
 Real Kestrel (`UseKestrel`, `Listen(127.0.0.1:0)`, HTTP/1.1 only), `[ApiController]` echo of `Item` / `List<Item>`, one shared `HttpClient` (`SocketsHttpHandler`, keep-alive, HTTP/1.1 exact). `Chunked` = request sent with `Transfer-Encoding: chunked` (no Content-Length), which exercises the shipped formatter's unknown-length path.
 Hosts: `STJ_Reflection` (MVC default, baseline), `STJ_SourceGen` (`JsonOptions` resolver = source-gen context), `JsonSrcGen_Shipped` (`AddJsonSrcGen()`), plus hand-written variants registered first in MVC's lists to settle the read/write strategy on the real server:
-`Hand_Read_Hand_Write` (Stream->Content-Length buffer / ToArray+Body.WriteAsync), `Hand_Read_Shipped_Write`, `Shipped_Read_Hand_Write`, `Shipped_Read_PipeWrite_WithContentLength` (historical control: previous response framing), `Shipped_Read_PipeWrite_NoContentLength` (same framing as the current generated writer), `Shipped_Read_ToArrayWrite_NoContentLength`.
+`Hand_Read_Hand_Write` (Stream->Content-Length buffer / ToArray+Body.WriteAsync), `Hand_Read_Shipped_Write`, `Shipped_Read_Hand_Write`, `Shipped_Read_PipeWrite_WithContentLength` (control: previous response framing), `Shipped_Read_PipeWrite_NoContentLength` (same framing as the current generated writer), `Shipped_Read_ToArrayWrite_NoContentLength`.
 
-| Method                                    | Payload         | Chunked | Mean       | Error     | StdDev    | Median     | Ratio | RatioSD | Gen0    | Gen1    | Gen2    | Allocated | Alloc Ratio |
-|------------------------------------------ |---------------- |-------- |-----------:|----------:|----------:|-----------:|------:|--------:|--------:|--------:|--------:|----------:|------------:|
-| **STJ_Reflection**                            | **Small_1Item**     | **False**   |   **142.5 μs** |  **17.62 μs** |  **25.83 μs** |   **136.4 μs** |  **1.03** |    **0.25** |  **0.4883** |       **-** |       **-** |   **7.35 KB** |        **1.00** |
-| STJ_SourceGen                             | Small_1Item     | False   |   144.7 μs |  22.53 μs |  32.32 μs |   134.6 μs |  1.05 |    0.29 |  0.4883 |       - |       - |   7.37 KB |        1.00 |
-| JsonSrcGen_Shipped                        | Small_1Item     | False   |   119.8 μs |   8.44 μs |  11.27 μs |   120.3 μs |  0.87 |    0.16 |  0.4883 |       - |       - |   6.92 KB |        0.94 |
-| Hand_Read_Hand_Write                      | Small_1Item     | False   |   138.5 μs |  19.27 μs |  28.84 μs |   138.3 μs |  1.00 |    0.26 |  0.4883 |       - |       - |   7.12 KB |        0.97 |
-| Hand_Read_Shipped_Write                   | Small_1Item     | False   |   115.5 μs |   6.04 μs |   9.05 μs |   115.7 μs |  0.83 |    0.15 |  0.4883 |       - |       - |   6.92 KB |        0.94 |
-| Shipped_Read_Hand_Write                   | Small_1Item     | False   |   121.5 μs |  14.60 μs |  20.94 μs |   115.5 μs |  0.88 |    0.21 |  0.4883 |       - |       - |   7.11 KB |        0.97 |
-| Shipped_Read_PipeWrite_WithContentLength  | Small_1Item     | False   |   125.7 μs |  21.55 μs |  32.26 μs |   115.0 μs |  0.91 |    0.28 |  0.4883 |       - |       - |   6.99 KB |        0.95 |
-| Shipped_Read_PipeWrite_NoContentLength    | Small_1Item     | False   |   117.1 μs |  13.71 μs |  19.66 μs |   112.6 μs |  0.85 |    0.20 |  0.4883 |       - |       - |   6.92 KB |        0.94 |
-| Shipped_Read_ToArrayWrite_NoContentLength | Small_1Item     | False   |   197.6 μs |  74.05 μs |  98.86 μs |   118.2 μs |  1.43 |    0.75 |  0.4883 |       - |       - |    7.1 KB |        0.97 |
-|                                           |                 |         |            |           |           |            |       |         |         |         |         |           |             |
-| **STJ_Reflection**                            | **Small_1Item**     | **True**    |   **251.7 μs** |  **58.62 μs** |  **82.17 μs** |   **211.6 μs** |  **1.10** |    **0.49** |       **-** |       **-** |       **-** |   **8.47 KB** |        **1.00** |
-| STJ_SourceGen                             | Small_1Item     | True    |   155.8 μs |  14.27 μs |  20.47 μs |   151.4 μs |  0.68 |    0.22 |  0.4883 |       - |       - |   8.49 KB |        1.00 |
-| JsonSrcGen_Shipped                        | Small_1Item     | True    |   150.2 μs |  16.76 μs |  25.09 μs |   144.9 μs |  0.66 |    0.23 |  0.4883 |       - |       - |   8.06 KB |        0.95 |
-| Hand_Read_Hand_Write                      | Small_1Item     | True    |   144.2 μs |  16.07 μs |  23.56 μs |   138.9 μs |  0.63 |    0.22 |  0.4883 |       - |       - |   8.24 KB |        0.97 |
-| Hand_Read_Shipped_Write                   | Small_1Item     | True    |   119.5 μs |   6.93 μs |   9.49 μs |   116.3 μs |  0.52 |    0.16 |  0.4883 |       - |       - |   8.04 KB |        0.95 |
-| Shipped_Read_Hand_Write                   | Small_1Item     | True    |   117.7 μs |   7.24 μs |  10.16 μs |   115.1 μs |  0.52 |    0.16 |  0.4883 |       - |       - |   8.24 KB |        0.97 |
-| Shipped_Read_PipeWrite_WithContentLength  | Small_1Item     | True    |   118.3 μs |   6.82 μs |   9.99 μs |   117.8 μs |  0.52 |    0.16 |  0.4883 |       - |       - |    8.1 KB |        0.96 |
-| Shipped_Read_PipeWrite_NoContentLength    | Small_1Item     | True    |   120.3 μs |   8.90 μs |  13.05 μs |   116.7 μs |  0.53 |    0.17 |  0.4883 |       - |       - |   8.04 KB |        0.95 |
-| Shipped_Read_ToArrayWrite_NoContentLength | Small_1Item     | True    |   119.8 μs |   8.53 μs |  11.96 μs |   115.7 μs |  0.52 |    0.17 |  0.4883 |       - |       - |   8.17 KB |        0.96 |
-|                                           |                 |         |            |           |           |            |       |         |         |         |         |           |             |
-| **STJ_Reflection**                            | **Large_1000Items** | **False**   | **1,521.8 μs** | **128.83 μs** | **188.84 μs** | **1,488.7 μs** |  **1.01** |    **0.17** | **46.8750** | **39.0625** | **35.1563** | **378.69 KB** |        **1.00** |
-| STJ_SourceGen                             | Large_1000Items | False   | 1,561.6 μs |  90.89 μs | 133.22 μs | 1,542.8 μs |  1.04 |    0.15 | 46.8750 | 39.0625 | 35.1563 | 378.18 KB |        1.00 |
-| JsonSrcGen_Shipped                        | Large_1000Items | False   | 1,151.6 μs |  86.90 μs | 127.38 μs | 1,138.0 μs |  0.77 |    0.12 | 46.8750 | 35.1563 | 35.1563 | 375.79 KB |        0.99 |
-| Hand_Read_Hand_Write                      | Large_1000Items | False   | 2,472.4 μs | 343.01 μs | 513.40 μs | 2,338.6 μs |  1.65 |    0.39 | 70.3125 | 58.5938 | 58.5938 | 489.13 KB |        1.29 |
-| Hand_Read_Shipped_Write                   | Large_1000Items | False   | 1,115.7 μs |  69.45 μs | 101.79 μs | 1,092.8 μs |  0.74 |    0.11 | 46.8750 | 37.1094 | 35.1563 | 376.07 KB |        0.99 |
-| Shipped_Read_Hand_Write                   | Large_1000Items | False   | 2,897.9 μs | 635.14 μs | 950.65 μs | 2,786.0 μs |  1.93 |    0.67 | 66.4063 | 54.6875 | 54.6875 | 489.05 KB |        1.29 |
-| Shipped_Read_PipeWrite_WithContentLength  | Large_1000Items | False   | 3,661.0 μs | 603.04 μs | 883.93 μs | 3,672.2 μs |  2.44 |    0.65 | 54.6875 | 46.8750 | 42.9688 | 376.11 KB |        0.99 |
-| Shipped_Read_PipeWrite_NoContentLength    | Large_1000Items | False   | 1,195.5 μs | 108.67 μs | 152.33 μs | 1,200.5 μs |  0.80 |    0.14 | 42.9688 | 35.1563 | 31.2500 | 375.91 KB |        0.99 |
-| Shipped_Read_ToArrayWrite_NoContentLength | Large_1000Items | False   | 1,112.5 μs | 111.61 μs | 156.46 μs | 1,077.0 μs |  0.74 |    0.13 | 58.5938 | 50.7813 | 46.8750 | 488.89 KB |        1.29 |
-|                                           |                 |         |            |           |           |            |       |         |         |         |         |           |             |
-| **STJ_Reflection**                            | **Large_1000Items** | **True**    | **1,430.2 μs** |  **44.92 μs** |  **65.84 μs** | **1,430.9 μs** |  **1.00** |    **0.06** | **46.8750** | **35.1563** | **35.1563** | **381.99 KB** |        **1.00** |
-| STJ_SourceGen                             | Large_1000Items | True    | 1,360.2 μs |  32.15 μs |  48.12 μs | 1,359.6 μs |  0.95 |    0.05 | 50.7813 | 42.9688 | 39.0625 | 382.51 KB |        1.00 |
-| JsonSrcGen_Shipped                        | Large_1000Items | True    |   961.9 μs |  33.97 μs |  49.79 μs |   962.9 μs |  0.67 |    0.05 | 46.8750 | 35.1563 | 35.1563 | 379.47 KB |        0.99 |
-| Hand_Read_Hand_Write                      | Large_1000Items | True    | 1,744.0 μs | 223.62 μs | 327.77 μs | 1,685.1 μs |  1.22 |    0.23 | 58.5938 | 46.8750 | 46.8750 | 491.04 KB |        1.29 |
-| Hand_Read_Shipped_Write                   | Large_1000Items | True    |   994.0 μs |  46.80 μs |  70.05 μs | 1,001.2 μs |  0.70 |    0.06 | 46.8750 | 39.0625 | 35.1563 | 379.62 KB |        0.99 |
-| Shipped_Read_Hand_Write                   | Large_1000Items | True    | 1,612.2 μs | 295.56 μs | 433.23 μs | 1,484.4 μs |  1.13 |    0.30 | 62.5000 | 54.6875 | 50.7813 |  491.3 KB |        1.29 |
-| Shipped_Read_PipeWrite_WithContentLength  | Large_1000Items | True    | 1,643.8 μs | 283.69 μs | 415.84 μs | 1,534.3 μs |  1.15 |    0.29 | 50.7813 | 42.9688 | 39.0625 | 378.29 KB |        0.99 |
-| Shipped_Read_PipeWrite_NoContentLength    | Large_1000Items | True    |   973.2 μs |  45.99 μs |  68.83 μs |   991.4 μs |  0.68 |    0.06 | 46.8750 | 35.1563 | 35.1563 | 379.21 KB |        0.99 |
-| Shipped_Read_ToArrayWrite_NoContentLength | Large_1000Items | True    |   951.2 μs |  39.17 μs |  57.41 μs |   926.3 μs |  0.67 |    0.05 | 62.5000 | 52.7344 | 50.7813 | 492.47 KB |        1.29 |
+**All 36 cases (9 hosts x 2 payloads x 2 request framings) ran in ONE BenchmarkDotNet invocation of the whole `Kestrel` class against the HEAD working tree (`a103398`, zero-copy read path included), 2026-11-29 01:58–02:16 local.** Older Kestrel reports (including the split `followup-windows-kestrel-*` files) measured earlier read paths and have been removed. Ratio = row mean / `STJ_Reflection` mean in the same payload/framing group, with ± = propagated BDN 99.9% errors; where |ratio − 1| is within that error the verdict is "no measurable difference".
 
-Raw: [results/Benchmarks.AspNetCore.Kestrel-report-github.md](results/Benchmarks.AspNetCore.Kestrel-report-github.md)
+| Host / variant | Payload / Chunked | Mean ± error | Ratio vs STJ_Reflection | Verdict | Allocated |
+|---|---|---:|---:|---|---:|
+| STJ_Reflection | Small_1Item / False | 135.6 µs ± 17.65 µs | 1.00 | (baseline) | 7.36 KB |
+| STJ_SourceGen | Small_1Item / False | 129.0 µs ± 12.28 µs | 0.95 ± 0.15 | no measurable difference | 7.35 KB |
+| JsonSrcGen_Shipped | Small_1Item / False | 114.1 µs ± 7.19 µs | 0.84 ± 0.12 | faster 16% | 6.92 KB |
+| Hand_Read_Hand_Write | Small_1Item / False | 106.2 µs ± 4.11 µs | 0.78 ± 0.11 | faster 22% | 7.11 KB |
+| Hand_Read_Shipped_Write | Small_1Item / False | 120.6 µs ± 13.77 µs | 0.89 ± 0.15 | no measurable difference | 6.92 KB |
+| Shipped_Read_Hand_Write | Small_1Item / False | 107.2 µs ± 3.58 µs | 0.79 ± 0.11 | faster 21% | 7.13 KB |
+| Shipped_Read_PipeWrite_WithContentLength | Small_1Item / False | 106.9 µs ± 3.72 µs | 0.79 ± 0.11 | faster 21% | 6.98 KB |
+| Shipped_Read_PipeWrite_NoContentLength | Small_1Item / False | 115.2 µs ± 10.56 µs | 0.85 ± 0.14 | faster 15% | 6.92 KB |
+| Shipped_Read_ToArrayWrite_NoContentLength | Small_1Item / False | 114.1 µs ± 8.80 µs | 0.84 ± 0.13 | faster 16% | 7.05 KB |
+| STJ_Reflection | Small_1Item / True | 138.7 µs ± 16.65 µs | 1.00 | (baseline) | 8.47 KB |
+| STJ_SourceGen | Small_1Item / True | 132.6 µs ± 13.37 µs | 0.96 ± 0.15 | no measurable difference | 8.48 KB |
+| JsonSrcGen_Shipped | Small_1Item / True | 116.1 µs ± 7.61 µs | 0.84 ± 0.11 | faster 16% | 8.04 KB |
+| Hand_Read_Hand_Write | Small_1Item / True | 117.9 µs ± 7.47 µs | 0.85 ± 0.12 | faster 15% | 8.23 KB |
+| Hand_Read_Shipped_Write | Small_1Item / True | 124.7 µs ± 10.29 µs | 0.90 ± 0.13 | no measurable difference | 8.04 KB |
+| Shipped_Read_Hand_Write | Small_1Item / True | 120.6 µs ± 10.38 µs | 0.87 ± 0.13 | faster 13% | 8.23 KB |
+| Shipped_Read_PipeWrite_WithContentLength | Small_1Item / True | 114.9 µs ± 7.07 µs | 0.83 ± 0.11 | faster 17% | 8.11 KB |
+| Shipped_Read_PipeWrite_NoContentLength | Small_1Item / True | 116.5 µs ± 6.49 µs | 0.84 ± 0.11 | faster 16% | 8.03 KB |
+| Shipped_Read_ToArrayWrite_NoContentLength | Small_1Item / True | 118.0 µs ± 8.63 µs | 0.85 ± 0.12 | faster 15% | 8.17 KB |
+| STJ_Reflection | Large_1000Items / False | 1.516 ms ± 95.09 µs | 1.00 | (baseline) | 378.2 KB |
+| STJ_SourceGen | Large_1000Items / False | 1.564 ms ± 128.6 µs | 1.03 ± 0.11 | no measurable difference | 378 KB |
+| JsonSrcGen_Shipped | Large_1000Items / False | 1.222 ms ± 134.8 µs | 0.81 ± 0.10 | faster 19% | 375.93 KB |
+| Hand_Read_Hand_Write | Large_1000Items / False | 2.810 ms ± 557.0 µs | 1.85 ± 0.39 | slower 85% | 489.1 KB |
+| Hand_Read_Shipped_Write | Large_1000Items / False | 1.093 ms ± 67.53 µs | 0.72 ± 0.06 | faster 28% | 375.91 KB |
+| Shipped_Read_Hand_Write | Large_1000Items / False | 2.709 ms ± 484.0 µs | 1.79 ± 0.34 | slower 79% | 489.13 KB |
+| Shipped_Read_PipeWrite_WithContentLength | Large_1000Items / False | 2.459 ms ± 427.8 µs | 1.62 ± 0.30 | slower 62% | 375.98 KB |
+| Shipped_Read_PipeWrite_NoContentLength | Large_1000Items / False | 1.218 ms ± 148.9 µs | 0.80 ± 0.11 | faster 20% | 376.09 KB |
+| Shipped_Read_ToArrayWrite_NoContentLength | Large_1000Items / False | 1.329 ms ± 196.6 µs | 0.88 ± 0.14 | no measurable difference | 488.88 KB |
+| STJ_Reflection | Large_1000Items / True | 1.497 ms ± 40.09 µs | 1.00 | (baseline) | 382.24 KB |
+| STJ_SourceGen | Large_1000Items / True | 1.359 ms ± 48.64 µs | 0.91 ± 0.04 | faster 9% | 382.14 KB |
+| JsonSrcGen_Shipped | Large_1000Items / True | 975.5 µs ± 37.12 µs | 0.65 ± 0.03 | faster 35% | 379.39 KB |
+| Hand_Read_Hand_Write | Large_1000Items / True | 1.613 ms ± 192.4 µs | 1.08 ± 0.13 | no measurable difference | 491.23 KB |
+| Hand_Read_Shipped_Write | Large_1000Items / True | 948.5 µs ± 44.39 µs | 0.63 ± 0.03 | faster 37% | 379.28 KB |
+| Shipped_Read_Hand_Write | Large_1000Items / True | 1.459 ms ± 143.7 µs | 0.97 ± 0.10 | no measurable difference | 491.08 KB |
+| Shipped_Read_PipeWrite_WithContentLength | Large_1000Items / True | 1.342 ms ± 156.6 µs | 0.90 ± 0.11 | no measurable difference | 378.03 KB |
+| Shipped_Read_PipeWrite_NoContentLength | Large_1000Items / True | 999.6 µs ± 45.67 µs | 0.67 ± 0.04 | faster 33% | 379.4 KB |
+| Shipped_Read_ToArrayWrite_NoContentLength | Large_1000Items / True | 978.4 µs ± 36.33 µs | 0.65 ± 0.03 | faster 35% | 492.12 KB |
 
-### Current results
+Raw: [results/Benchmarks.AspNetCore.Kestrel-report-github.md](results/Benchmarks.AspNetCore.Kestrel-report-github.md) (BDN's own Ratio/RatioSD columns are included there).
 
-* **Large responses:** the generated formatter averaged 1.152 ms with a fixed-length request and 0.962 ms with a chunked request. The no-Content-Length hand pipe control averaged 1.196 and 0.973 ms, respectively. The historical with-header pipe control still averaged 3.661 and 1.644 ms. Both STJ hosts averaged 1.36–1.56 ms across the large cases.
-* **Small responses:** the shipped formatter averaged 119.8 µs with a fixed-length request and 150.2 µs with a chunked request. The two hand pipe controls differed by 8.6 µs and 2.0 µs, respectively, within the observed spread. Several small-host results were noisy; these measurements do not establish a small-response benefit from adding the header.
-* Large round-trip allocations remain close to STJ (about 376–379 KB for shipped); the ToArray variants add roughly one payload-sized allocation.
+### What this table shows
+* **Large, chunked request:** shipped 0.65 ± 0.03 of STJ reflection and 0.72 ± 0.04 of STJ source-gen: clearly faster. **Large, fixed-length request:** shipped 0.81 ± 0.10 of reflection (faster) and 0.78 ± 0.11 of source-gen (faster), but with wide errors (shipped ± 135 µs).
+* **Small:** shipped is 0.84 ± 0.12 (fixed) and 0.84 ± 0.11 (chunked) of reflection and 0.88 ± 0.10 / 0.88 ± 0.11 of source-gen: a modest gain (≈12–16%, lower bound of the interval ≈2–5%). STJ source-gen vs reflection is **no measurable difference** on Small and on Large fixed.
+* **Response Content-Length control:** `Shipped_Read_PipeWrite_WithContentLength` on Large with a fixed-length request is 1.62 ± 0.30 of STJ reflection (slower), versus 0.80 ± 0.11 for the same pipe write without the header (faster). With a chunked request the with-header control is not measurably different from reflection (0.90 ± 0.11). Small: no measurable header effect. This is the stall that is why the formatter does not set the header (below).
+* **ToArray writers** (`Hand_Read_Hand_Write`, `Shipped_Read_Hand_Write`) allocate ≈ 489–492 KB vs ≈ 376–379 KB for the pipe write on Large (+29%); Large fixed they set Content-Length and are slower (1.85 ± 0.39 / 1.79 ± 0.34 of reflection). The no-header ToArray control is not measurably different from reflection on Large fixed.
+* Small-host rows have StdDev of 5–20% of the mean; differences between the hand/shipped variants on Small (e.g. 106–125 µs) are within error and should not be ranked.
 
-The optional stopwatch probe used large, fixed-length requests. Each pass measured 1,000 round trips after 300 warm-ups (milliseconds):
+Absolute numbers on this laptop drift between sessions; compare rows only within this one table.
+
+The optional stopwatch probe below (older run, **before the zero-copy read path**; not rerun) used large, fixed-length requests. Each pass measured 1,000 round trips after 300 warm-ups (milliseconds):
+
 
 | Host | Pass 1 p50 / p90 | Pass 2 p50 / p90 |
 |---|---:|---:|
@@ -460,7 +475,7 @@ Raw: [results/Benchmarks.AspNetCore.TypeDispatchN64-report-github.md](results/Be
 
 **What ships:** one generated `JsonSrcGenInputFormatter` and one `JsonSrcGenOutputFormatter` (3 media types, UTF-8 and UTF-16), dispatching through a generated `GetTypeIndex` to the converter. The input formatter reads the `PipeReader` (zero-copy when the body is one segment, otherwise a pooled buffer sized from Content-Length, 16 KB when unknown). The output formatter writes the converter's UTF-8 span straight into `Response.BodyWriter` without setting `Content-Length`. Like System.Text.Json, it leaves framing to the server (chunked responses on Kestrel HTTP/1.1).
 
-1. **Read strategy: keep.** Through the real formatter on a real pipe, the shipped PipeReader strategy ties the hand "Stream into a Content-Length-sized pooled buffer" variant (large 207 vs 207 us; small 887 vs 875 ns; only small+Content-Length shows hand 10-18% / ~70-200 ns faster) and is 1.9-2.7x faster than the STJ formatter. On Kestrel no read-strategy difference is detectable. The reviewer's 253 vs 579 ns result came from a harness that did not run the formatter.
+1. **Read strategy: keep.** Same-session at HEAD (read table above), the shipped PipeReader strategy is not measurably different from the hand "Stream into a Content-Length-sized pooled buffer" variant for Large (ratio 1.02 ± 0.03 and 0.98 ± 0.04). For Small the hand variant is 4% *slower* without Content-Length (1.04 ± 0.02) and 9% *faster* with it (0.91 ± 0.02), i.e. about 30–70 ns either way. The shipped formatter is 2.0–2.2x (Small) and 2.5–2.6x (Large) faster than the STJ formatters. On Kestrel no read-strategy difference is detectable. The reviewer's 253 vs 579 ns result came from a harness that did not run the formatter.
 2. **Write strategy: keep the pipe write and leave the response length unset.** The historical writer micro suite showed why the pipe write is preferable to `ToArray` + `Body.WriteAsync`: it avoided a 116 KB LOH copy on large responses and tied on small ones. On Windows loopback, setting the response `Content-Length` caused long stalls for large responses with a fixed-length request; omitting it showed no measurable cost for small responses in the original run. The current formatter matches the no-header control on large bodies (1.152 vs 1.196 ms for fixed-length requests and 0.962 vs 0.973 ms for chunked requests). Keep framing server-owned for all sizes; no cutoff has been measured.
 3. **Small payloads on a real server:** compare the Kestrel results with their measured spread; small changes seen in the micro suites need not be visible in a complete HTTP round trip.
 4. **Single formatter vs per-type formatters:** a tie at N=1 or when the type is first (selection ~250 ns input / ~510-580 ns output either way); the single formatter wins by 1.2x at N=8/last and by 1.8x (input) / 2.3x (output) at N=32/last. For dispatch alone, an if-chain/per-type scan is a few ns faster than `FrozenDictionary` for N<=16, the dictionary wins from N~32 up.

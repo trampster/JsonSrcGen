@@ -35,6 +35,8 @@ namespace Benchmarks.AspNetCore
         TestRequestBodyFeature _feature;
         InputFormatterContext _ctx;
         JsonSrcGenInputFormatter _shipped;
+        JsonSrcGenInputFormatter _shippedValidate;
+        JsonSrcGenInputFormatter _shippedNoValidate;
         HandStreamInputFormatter _hand;
         SystemTextJsonInputFormatter _stjReflection;
         SystemTextJsonInputFormatter _stjSourceGen;
@@ -51,18 +53,20 @@ namespace Benchmarks.AspNetCore
             _ctx = ContextFactory.Input(_http, Bodies.ModelType(Payload));
 
             _shipped = new JsonSrcGenInputFormatter();
+            _shippedValidate = new JsonSrcGenInputFormatter(new JsonSrcGenFormatterOptions { ValidateJson = true });
+            _shippedNoValidate = new JsonSrcGenInputFormatter(new JsonSrcGenFormatterOptions { ValidateJson = false });
             _hand = new HandStreamInputFormatter();
             _stjReflection = new SystemTextJsonInputFormatter(new JsonOptions(), NullLogger<SystemTextJsonInputFormatter>.Instance);
             var sg = new JsonOptions();
             sg.JsonSerializerOptions.TypeInfoResolver = MvcStjContext.Default;
             _stjSourceGen = new SystemTextJsonInputFormatter(sg, NullLogger<SystemTextJsonInputFormatter>.Instance);
 
-            foreach (var (name, f) in new (string, IInputFormatter)[] { ("Shipped", _shipped), ("HandStream", _hand), ("StjReflection", _stjReflection), ("StjSourceGen", _stjSourceGen) })
+            foreach (var (name, f) in new (string, IInputFormatter)[] { ("Shipped", _shipped), ("Shipped_ValidateJson", _shippedValidate), ("Shipped_NoValidateJson", _shippedNoValidate), ("HandStream", _hand), ("StjReflection", _stjReflection), ("StjSourceGen", _stjSourceGen) })
             {
                 if (!f.CanRead(_ctx)) throw new InvalidOperationException(name + " cannot read " + Bodies.ModelType(Payload));
                 Bodies.AssertSame(Payload, await Run(f), name);
             }
-            Console.WriteLine($"[{Payload}, ContentLength={ContentLength}] body bytes: {_body.Length}; all four formatters validated");
+            Console.WriteLine($"[{Payload}, ContentLength={ContentLength}] body bytes: {_body.Length}; all six formatters validated");
         }
 
         async Task<object> Run(IInputFormatter formatter)
@@ -78,6 +82,13 @@ namespace Benchmarks.AspNetCore
 
         [Benchmark(Baseline = true)]
         public Task<object> Shipped_JsonSrcGenInputFormatter() => Run(_shipped);
+
+        /// <summary>ValidateJson cost: the same shipped formatter with the option explicitly on / off (the unsuffixed Shipped benchmark uses the default options).</summary>
+        [Benchmark]
+        public Task<object> Shipped_ValidateJson_True() => Run(_shippedValidate);
+
+        [Benchmark]
+        public Task<object> Shipped_ValidateJson_False() => Run(_shippedNoValidate);
 
         [Benchmark]
         public Task<object> Hand_StreamToContentLengthPooledBuffer() => Run(_hand);
