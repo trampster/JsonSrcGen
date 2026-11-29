@@ -27,6 +27,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AspNetCoreTests.CompileSafe
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AspNetCoreTests.CompileSafety.Library", "AspNetCoreTests.CompileSafety\Library\AspNetCoreTests.CompileSafety.Library.csproj", "{E2B74C90-5D13-4A6F-B8E2-19C07A3D5F72}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AspNetCoreTests.OptOut", "AspNetCoreTests.OptOut\AspNetCoreTests.OptOut.csproj", "{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -193,6 +195,18 @@ Global
 		{E2B74C90-5D13-4A6F-B8E2-19C07A3D5F72}.Release|x64.Build.0 = Release|Any CPU
 		{E2B74C90-5D13-4A6F-B8E2-19C07A3D5F72}.Release|x86.ActiveCfg = Release|Any CPU
 		{E2B74C90-5D13-4A6F-B8E2-19C07A3D5F72}.Release|x86.Build.0 = Release|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Debug|x64.Build.0 = Debug|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Debug|x86.Build.0 = Debug|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Release|x64.ActiveCfg = Release|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Release|x64.Build.0 = Release|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Release|x86.ActiveCfg = Release|Any CPU
+		{B5C3E8D2-7F41-4A9B-8E60-3D2A1C9F7B54}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -34,36 +34,39 @@ namespace JsonSrcGen
 
         static void Register(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services, global::System.Action<global::JsonSrcGen.JsonSrcGenFormatterOptions>? configure)
         {
-            var settings = new global::JsonSrcGen.JsonSrcGenFormatterOptions();
-            configure?.Invoke(settings);
             global::Microsoft.Extensions.DependencyInjection.OptionsServiceCollectionExtensions.Configure<global::Microsoft.AspNetCore.Mvc.MvcOptions>(services, mvc =>
             {
-                InsertBefore<global::Microsoft.AspNetCore.Mvc.Formatters.IInputFormatter, global::Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonInputFormatter>(mvc.InputFormatters, new global::JsonSrcGen.JsonSrcGenInputFormatter(settings));
-                InsertBefore<global::Microsoft.AspNetCore.Mvc.Formatters.IOutputFormatter, global::Microsoft.AspNetCore.Mvc.Formatters.SystemTextJsonOutputFormatter>(mvc.OutputFormatters, new global::JsonSrcGen.JsonSrcGenOutputFormatter(settings));
+                var input = global::System.Linq.Enumerable.FirstOrDefault(global::System.Linq.Enumerable.OfType<global::JsonSrcGen.JsonSrcGenInputFormatter>(mvc.InputFormatters));
+                var output = global::System.Linq.Enumerable.FirstOrDefault(global::System.Linq.Enumerable.OfType<global::JsonSrcGen.JsonSrcGenOutputFormatter>(mvc.OutputFormatters));
+                var settings = input?.Options ?? output?.Options ?? new global::JsonSrcGen.JsonSrcGenFormatterOptions();
+                configure?.Invoke(settings);
+                if (input == null) InsertBeforeJson(mvc.InputFormatters, new global::JsonSrcGen.JsonSrcGenInputFormatter(settings));
+                if (output == null) InsertBeforeJson(mvc.OutputFormatters, new global::JsonSrcGen.JsonSrcGenOutputFormatter(settings));
             });
         }
 
-        static void InsertBefore<T, TBefore>(global::System.Collections.Generic.IList<T> formatters, T formatter) where T : class
+        static void InsertBeforeJson<T>(global::System.Collections.Generic.IList<T> formatters, T formatter)
         {
-            int position = formatters.Count;
-            for (int i = 0; i < formatters.Count; i++)
+            int i = 0;
+            for (; i < formatters.Count; i++)
             {
-                if (formatters[i].GetType() == formatter.GetType()) return;
-                if (position == formatters.Count && formatters[i] is TBefore) position = i;
+                var mediaTypes = formatters[i] is global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatter input ? input.SupportedMediaTypes
+                    : (formatters[i] as global::Microsoft.AspNetCore.Mvc.Formatters.OutputFormatter)?.SupportedMediaTypes;
+                if (mediaTypes != null && global::System.Linq.Enumerable.Contains(mediaTypes, "application/json", global::System.StringComparer.OrdinalIgnoreCase)) break;
             }
-            formatters.Insert(position, formatter);
+            formatters.Insert(i, formatter);
         }
     }
 
     internal sealed class JsonSrcGenInputFormatter : global::Microsoft.AspNetCore.Mvc.Formatters.TextInputFormatter
     {
-        readonly global::JsonSrcGen.JsonSrcGenFormatterOptions _options;
+        internal global::JsonSrcGen.JsonSrcGenFormatterOptions Options { get; }
 
         public JsonSrcGenInputFormatter() : this(new global::JsonSrcGen.JsonSrcGenFormatterOptions()) { }
 
         public JsonSrcGenInputFormatter(global::JsonSrcGen.JsonSrcGenFormatterOptions options)
         {
-            _options = options ?? throw new global::System.ArgumentNullException(nameof(options));
+            Options = options ?? throw new global::System.ArgumentNullException(nameof(options));
             SupportedEncodings.Add(global::System.Text.Encoding.UTF8);
             SupportedEncodings.Add(global::System.Text.Encoding.Unicode);
             SupportedMediaTypes.Add("application/json");
@@ -94,23 +97,19 @@ namespace JsonSrcGen
                     try
                     {
                         if (read.IsCanceled) throw new global::System.OperationCanceledException(cancellation);
+                        int required = CheckedBodyLength(length, buffer.Length);
                         if (read.IsCompleted && rented == null && buffer.IsSingleSegment)
                             return Parse(context, index, buffer.First.Span, encoding);
 
                         // Consume incomplete reads so flow control can admit the rest of the body.
-                        int required = checked(length + (int)buffer.Length);
-                        if (rented == null)
+                        if (rented == null || rented.Length < required)
                         {
-                            int initial = declared.HasValue ? (int)global::System.Math.Min(declared.Value, 1024 * 1024) : 16 * 1024;
-                            rented = global::System.Buffers.ArrayPool<byte>.Shared.Rent(global::System.Math.Max(required, initial));
-                        }
-                        else if (rented.Length < required)
-                        {
-                            long growth = global::System.Math.Min(2L * rented.Length, declared ?? int.MaxValue);
-                            int capacity = (int)global::System.Math.Min(int.MaxValue, global::System.Math.Max(required, growth));
-                            var next = global::System.Buffers.ArrayPool<byte>.Shared.Rent(capacity);
-                            rented.AsSpan(0, length).CopyTo(next);
-                            global::System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                            var next = global::System.Buffers.ArrayPool<byte>.Shared.Rent(NextCapacity(rented?.Length ?? 0, required, declared));
+                            if (rented != null)
+                            {
+                                rented.AsSpan(0, length).CopyTo(next);
+                                global::System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                            }
                             rented = next;
                         }
                         buffer.CopyTo(rented.AsSpan(length));
@@ -129,36 +128,76 @@ namespace JsonSrcGen
             }
         }
 
+#if NET6_0_OR_GREATER
+        static readonly int MaxArrayLength = global::System.Array.MaxLength;
+#else
+        const int MaxArrayLength = 0x7FEFFFFF; // Conservative CLR array limit before Array.MaxLength.
+#endif
+
+        internal static int NextCapacity(int current, int required, long? declared)
+        {
+            // Content-Length may cap growth, but must never cause it.
+            long growth = current == 0 ? global::System.Math.Max(2L * required, 16 * 1024) : 2L * current;
+            long cap = global::System.Math.Min(declared ?? MaxArrayLength, MaxArrayLength);
+            return (int)global::System.Math.Max(required, global::System.Math.Min(growth, cap));
+        }
+
+        internal static int CheckedBodyLength(int consumed, long received) => received > MaxArrayLength - consumed
+            ? throw new global::Microsoft.AspNetCore.Http.BadHttpRequestException("Request body too large.", 413)
+            : consumed + (int)received;
+
         global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult Parse(global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterContext context, int index, global::System.ReadOnlySpan<byte> bytes, global::System.Text.Encoding encoding)
         {
+            char[]? chars = null;
+            byte[]? utf8 = null;
             try
             {
                 if (bytes.IsEmpty)
                     return context.TreatEmptyInputAsDefaultValue
                         ? global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(GetDefaultValueForType(context.ModelType))
                         : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.NoValue();
-                if (encoding.CodePage != global::System.Text.Encoding.UTF8.CodePage)
-                    bytes = global::System.Text.Encoding.UTF8.GetBytes(encoding.GetString(bytes));
-                if (bytes.StartsWith(global::System.Text.Encoding.UTF8.Preamble)) bytes = bytes.Slice(global::System.Text.Encoding.UTF8.Preamble.Length);
-                return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(global::JsonSrcGen.JsonSrcGenMvcDispatch.Read(index, context.ModelType, bytes, _options));
+                if (encoding.CodePage == global::System.Text.Encoding.UTF8.CodePage) return ParseUtf8(context, index, bytes);
+
+                chars = global::System.Buffers.ArrayPool<char>.Shared.Rent(encoding.GetCharCount(bytes));
+                var decoded = chars.AsSpan(0, encoding.GetChars(bytes, chars));
+                int count;
+                try { count = global::System.Text.Encoding.UTF8.GetByteCount(decoded); }
+                catch (global::System.ArgumentException) { count = int.MaxValue; } // UTF-8 byte count overflowed Int32.
+                if (count <= MaxArrayLength)
+                {
+                    utf8 = global::System.Buffers.ArrayPool<byte>.Shared.Rent(count);
+                    return ParseUtf8(context, index, utf8.AsSpan(0, global::System.Text.Encoding.UTF8.GetBytes(decoded, utf8)));
+                }
             }
             catch (global::System.Exception e) when (!(e is global::System.OperationCanceledException))
             {
-                string reason = e.Message;
-                if (reason.Length > 160) reason = reason.Substring(0, 160);
-                context.ModelState.TryAddModelError(context.ModelName, "Invalid JSON in the request body: " + reason);
+                context.ModelState.TryAddModelError(context.ModelName, "The JSON request body is invalid.");
                 return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Failure();
             }
+            finally
+            {
+                if (utf8 != null) global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8);
+                if (chars != null) global::System.Buffers.ArrayPool<char>.Shared.Return(chars);
+            }
+            throw new global::Microsoft.AspNetCore.Http.BadHttpRequestException("Request body too large.", 413);
+        }
+
+        global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult ParseUtf8(global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterContext context, int index, global::System.ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.StartsWith(global::System.Text.Encoding.UTF8.Preamble)) bytes = bytes.Slice(global::System.Text.Encoding.UTF8.Preamble.Length);
+            return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(global::JsonSrcGen.JsonSrcGenMvcDispatch.Read(index, context.ModelType, bytes, Options));
         }
     }
 
     internal sealed class JsonSrcGenOutputFormatter : global::Microsoft.AspNetCore.Mvc.Formatters.TextOutputFormatter
     {
+        internal global::JsonSrcGen.JsonSrcGenFormatterOptions Options { get; }
+
         public JsonSrcGenOutputFormatter() : this(new global::JsonSrcGen.JsonSrcGenFormatterOptions()) { }
 
         public JsonSrcGenOutputFormatter(global::JsonSrcGen.JsonSrcGenFormatterOptions options)
         {
-            if (options == null) throw new global::System.ArgumentNullException(nameof(options));
+            Options = options ?? throw new global::System.ArgumentNullException(nameof(options));
             SupportedEncodings.Add(global::System.Text.Encoding.UTF8);
             SupportedEncodings.Add(global::System.Text.Encoding.Unicode);
             SupportedMediaTypes.Add("application/json");
@@ -200,7 +239,14 @@ namespace JsonSrcGen
             int index = runtimeType != null && runtimeType != context.ObjectType ? global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(runtimeType) : -1;
             if (index < 0) index = global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(context.ObjectType);
             global::JsonSrcGen.JsonSrcGenMvcDispatch.Write(response, index, context.Object, selectedEncoding);
-            await response.BodyWriter.FlushAsync(context.HttpContext.RequestAborted);
+            try
+            {
+                await response.BodyWriter.FlushAsync(context.HttpContext.RequestAborted);
+            }
+            catch (global::System.OperationCanceledException) when (context.HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                // The client disconnected; there is no response left to flush.
+            }
         }
     }
 

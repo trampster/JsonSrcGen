@@ -35,6 +35,13 @@ namespace AspNetCoreTests.Integration
         public string Title { get; set; } = "";
     }
 
+    // Not [Json]: only Newtonsoft.Json honours the attribute, System.Text.Json would write "Title".
+    public class NewtonsoftOnly
+    {
+        [Newtonsoft.Json.JsonProperty("ns_title")]
+        public string Title { get; set; } = "";
+    }
+
     [ApiController]
     [Route("api")]
     public class EchoController : ControllerBase
@@ -51,6 +58,10 @@ namespace AspNetCoreTests.Integration
         [HttpGet("unknown")] public Unknown GetUnknown() => new Unknown { Title = "hi" };
 
         [HttpPost("unknown")] public Unknown EchoUnknown(Unknown value) => value;
+
+        [HttpGet("ns")] public NewtonsoftOnly GetNs() => new NewtonsoftOnly { Title = "hi" };
+
+        [HttpPost("ns")] public NewtonsoftOnly EchoNs(NewtonsoftOnly value) => value;
 
         [HttpGet("big")] public Payload Big(int items, int blob) => TestData.Build(items, blob);
     }

@@ -13,6 +13,32 @@ namespace JsonSrcGen
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Mvc.Formatters.TextOutputFormatter") != null &&
             compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.HttpRequest")?.GetMembers("BodyReader").OfType<IPropertySymbol>().Any() == true;
 
+        internal static bool CanConstruct(INamedTypeSymbol type, Compilation compilation)
+        {
+            if (type.IsAbstract) return false;
+            var ctor = type.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length == 0 &&
+                compilation.IsSymbolAccessibleWithin(c, compilation.Assembly));
+            if (ctor == null || HasAttribute(ctor, "System.ObsoleteAttribute")) return false;
+            if (HasAttribute(ctor, "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute")) return true;
+            for (var current = type; current != null; current = current.BaseType)
+                if (current.GetMembers().Any(IsRequired)) return false;
+            return true;
+        }
+
+        // The analyzer targets Roslyn 3.8. Newer hosts expose IsRequired on these interfaces;
+        // older hosts can still encounter RequiredMemberAttribute in referenced assemblies.
+        static readonly System.Reflection.PropertyInfo RequiredProperty = typeof(IPropertySymbol).GetProperty("IsRequired");
+        static readonly System.Reflection.PropertyInfo RequiredField = typeof(IFieldSymbol).GetProperty("IsRequired");
+
+        static bool IsRequired(ISymbol member)
+        {
+            if (!(member is IPropertySymbol || member is IFieldSymbol)) return false;
+            var flag = member is IPropertySymbol ? RequiredProperty : RequiredField;
+            return flag != null ? (bool)flag.GetValue(member) : HasAttribute(member, "System.Runtime.CompilerServices.RequiredMemberAttribute");
+        }
+
+        static bool HasAttribute(ISymbol symbol, string name) => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
+
         const string Collections = "global::System.Collections.Generic.";
         enum RootKind { Class, Struct, Sequence, Dictionary, Scalar }
 

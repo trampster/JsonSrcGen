@@ -26,15 +26,25 @@ public static class MyLibraryMvcExtensions
 }
 ```
 
-`AddJsonSrcGen` is idempotent: it adds each generated formatter once, immediately before the corresponding System.Text.Json formatter (or at the end of the list if that formatter is absent). MVC’s default handling of `string` responses as `text/plain` and `null` responses as HTTP 204 No Content is unchanged. Registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
+To disable formatter generation without disabling the converter, set the following property in the project that references MVC:
+
+```xml
+<PropertyGroup>
+  <JsonSrcGenAspNetCore>false</JsonSrcGenAspNetCore>
+</PropertyGroup>
+```
+
+The NuGet package exposes this property to the compiler. If you reference the generator via a `ProjectReference`, add `<CompilerVisibleProperty Include="JsonSrcGenAspNetCore" />` in an `ItemGroup` in that project yourself.
+
+`AddJsonSrcGen` adds each generated formatter once. It inserts it before the first existing input or output formatter, respectively, that lists `application/json`, or appends it if none does. This works with `AddNewtonsoftJson()` and XML formatters; register those first to establish their order. Repeated `AddJsonSrcGen(configure)` calls apply the callbacks in order to the same options instance. MVC’s default handling of `string` responses as `text/plain` and `null` responses as HTTP 204 No Content is unchanged. Registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
 
 ### Supported MVC root types
 
-The formatters use generated converters for known root types: `[Json]` classes and structs, and roots declared with `JsonList`, `JsonArray`, `JsonDictionary`, or `JsonValue`. A `Nullable<T>` root (`T?`) maps to the entry for its underlying type when `T` is a known struct. Readonly structs, abstract classes, and classes without an accessible parameterless constructor are output-only. `ref struct` types are excluded.
+The formatters use generated converters for known root types: `[Json]` classes and structs, and roots declared with `JsonList`, `JsonArray`, `JsonDictionary`, or `JsonValue`. A `Nullable<T>` root (`T?`) maps to the entry for its underlying type when `T` is a known struct. Readonly structs and abstract classes are output-only. For a concrete class to accept input, it needs an accessible parameterless constructor that is not marked `[Obsolete]`. A class with any `required` property or field (including inherited members) is also output-only unless that constructor has `[SetsRequiredMembers]`. `ref struct` types are excluded.
 
 MVC uses System.Text.Json by default for both input and output when a root contains a recursive model. This includes indirect cycles between models and roots such as `List<Node>` when `Node` has a `Node` property. The generated converter’s nested-object parsing is not depth-safe for untrusted input: even a shallow JSON document can exhaust the call stack. This is also a known limitation of using the converter directly. Do not call its `FromJson` methods on untrusted input for recursive models; use System.Text.Json instead.
 
-For output, the formatter prefers a known runtime type over the declared type. Types it cannot handle, such as MVC’s `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json). The output formatter reuses a thread-static builder that retains enough buffer capacity for the largest response it has serialized on that thread.
+For output, the formatter prefers a known runtime type over the declared type. Types it cannot handle, such as MVC’s `ProblemDetails`, fall through to your existing formatters (normally System.Text.Json). The output formatter reuses a thread-static builder that retains enough buffer capacity for the largest response it has serialized on that thread. The formatter does not set `Content-Length`.
 
 In a file that imports both `using JsonSrcGen;` and `using System.Text.Json.Serialization;`, `[Json]` is ambiguous (CS0104) with `System.Text.Json.Serialization.JsonAttribute`; use `[JsonSrcGen.Json]` or an alias.
 
@@ -59,7 +69,9 @@ With `ValidateJson` off, the checks depend on the root type:
 - Container roots check for the expected opening and closing delimiters at the first and last non-whitespace positions, or for the literal `null`. That check does not validate the entire grammar or reject all trailing values: a trailing value that ends with the same closing delimiter can pass.
 - `[Json]` classes and structs check that only whitespace remains after the converter reads the value. This does not validate the interior; for example, a model with an integer `Id` property may accept `{"Id":notanumber}`.
 
-Parse errors detected by the input formatter become MVC model errors. With `[ApiController]`, invalid model state produces an HTTP 400 Bad Request response by default.
+The input formatter parses one contiguous buffer per request body. A complete, single-segment read is parsed in place; otherwise the formatter rents a buffer and grows it with the bytes received, not the declared `Content-Length`. UTF-16 input uses additional pooled buffers for transcoding. Set Kestrel’s `MaxRequestBodySize` to an appropriate limit for your endpoints and expected concurrency.
+
+Parse errors become MVC model errors with the message “The JSON request body is invalid.” With `[ApiController]`, invalid model state produces HTTP 400 by default. The response does not echo the converter exception or request text. Internally, the existing converter can construct an `InvalidJsonException` message from the remaining body, so an invalid request can still allocate O(body size) for that message.
 
 
 # Supported Types

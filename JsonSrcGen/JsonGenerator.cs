@@ -139,7 +139,9 @@ namespace JsonSrcGen
         [ThreadStatic]
         static JsonUtf8Builder? Utf8Builder;
 ");
-            var classes = GetJsonClassInfo(receiver.Targets, compilation);
+            bool emitMvc = !(context.AnalyzerConfigOptions.GlobalOptions.TryGetValue("build_property.JsonSrcGenAspNetCore", out var mvcSetting) &&
+                string.Equals(mvcSetting, "false", StringComparison.OrdinalIgnoreCase)) && AspNetCoreFormatterGenerator.IsAvailable(compilation);
+            var classes = GetJsonClassInfo(receiver.Targets, compilation, emitMvc);
 
             var generators = new IJsonGenerator[]
             {
@@ -289,7 +291,7 @@ namespace JsonSrcGen
 
             context.AddSource("JsonConverter", SourceText.From(classBuilder.ToString(), Encoding.UTF8));
 
-            if (AspNetCoreFormatterGenerator.IsAvailable(compilation))
+            if (emitMvc)
             {
                 var source = AspNetCoreFormatterGenerator.Generate(compilation, classes, listTypes, arrayTypes, dictionaryTypes, valueTypes);
                 context.AddSource("JsonSrcGenAspNetCore", SourceText.From(source, Encoding.UTF8));
@@ -462,7 +464,7 @@ namespace JsonSrcGen
             return arrayTypes;
         }
 
-        IReadOnlyCollection<JsonClass> GetJsonClassInfo(List<TypeDeclarationSyntax> classDeclarations, Compilation compilation)
+        IReadOnlyCollection<JsonClass> GetJsonClassInfo(List<TypeDeclarationSyntax> classDeclarations, Compilation compilation, bool emitMvc)
         {
             var jsonClasses = new List<JsonClass>();
 
@@ -526,9 +528,7 @@ namespace JsonSrcGen
                     jsonClasses.Add(new JsonClass(jsonClassName, jsonClassNamespace, jsonProperties, ignoreNull, structRef, readOnly)
                     {
                         CanFormatMvcRoot = !classSymbol.IsRefLikeType,
-                        CanReadMvcRoot = !readOnly && !classSymbol.IsAbstract &&
-                            (struct1 || classSymbol.InstanceConstructors.Any(c => c.Parameters.Length == 0 &&
-                                compilation.IsSymbolAccessibleWithin(c, compilation.Assembly)))
+                        CanReadMvcRoot = emitMvc && !readOnly && (struct1 || AspNetCoreFormatterGenerator.CanConstruct(classSymbol, compilation))
                     });
                 }
             }

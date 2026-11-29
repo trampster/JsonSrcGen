@@ -162,6 +162,33 @@ namespace AspNetCoreTests
         public int Value { get; set; }
     }
 
+    [Json]
+    public class RequiredItem
+    {
+        [JsonName("wire_value")]
+        public required int Value { get; set; }
+    }
+
+    [Json]
+    public class InitializedRequiredItem
+    {
+        [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+        public InitializedRequiredItem() { Value = 1; }
+
+        [JsonName("wire_value")]
+        public required int Value { get; set; }
+    }
+
+    [Json]
+    public class ObsoleteCtorItem
+    {
+        [System.Obsolete("For reflection only.", true)]
+        public ObsoleteCtorItem() { }
+
+        [JsonName("wire_value")]
+        public int Value { get; set; }
+    }
+
     // Keep this project's MVC root count above 16 to exercise FrozenDictionary dispatch.
     [Json] public class Root00 { public int V { get; set; } }
     [Json] public class Root01 { public int V { get; set; } }
@@ -184,6 +211,9 @@ namespace AspNetCoreTests
     [Route("api")]
     public class EchoController : ControllerBase
     {
+        [HttpPost("required")] public RequiredItem EchoRequired(RequiredItem value) => value;
+        [HttpPost("initialized-required")] public InitializedRequiredItem EchoInitializedRequired(InitializedRequiredItem value) => value;
+        [HttpPost("obsolete-ctor")] public ObsoleteCtorItem EchoObsoleteCtor(ObsoleteCtorItem value) => value;
         [HttpPost("root")] public Root01 EchoRoot(Root01 value) => value;
         [HttpPost("root09")] public Root09 EchoRoot09(Root09 value) => value;
         [HttpPost("item")] public Item EchoItem(Item value) => value;

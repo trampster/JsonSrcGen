@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -226,31 +227,144 @@ namespace AspNetCoreTests.Integration
             await AssertHealthy(version);
         }
 
+        // Measures process-wide allocations (client + server share the process) around N aborted uploads that declare
+        // 500 MB and deliver ~64 KB. A server that pre-sized its buffer to the declared length would allocate >= 500 MB each.
+        const int HugeRounds = 10;
+        const long HugeDeclared = 500L * 1024 * 1024;
+        const long PerRequestAllocationBound = 1024 * 1024; // 1 MB per request, client + server combined
+
         [TestCase(1)]
         [TestCase(2)]
         public async Task HugeDeclaredContentLength_DoesNotAllocateDeclaredSize(int version)
         {
-            const long declared = 500L * 1024 * 1024;
             await AssertHealthy(version); // warm up so JIT/pool allocations are not counted
+            await AssertHealthy(version);
             var body = TestData.ToWire(TestData.Build(1000, 300_000)); // a valid-looking prefix source
+            // one unmeasured abort first: warms the abort path
+            await AbortedHugeUpload(version, body);
+            await Task.Delay(500);
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long before = GC.GetTotalAllocatedBytes(precise: true);
-            for (int round = 0; round < 3; round++)
-            {
-                using var cts = new CancellationTokenSource();
-                // Declare 500 MB, deliver only part of the document, then abort.
-                using var content = new SlowContent(body, declared, stopAfter: 64 * 1024, stall: cts.Token);
-                cts.CancelAfter(500);
-                Assert.ThrowsAsync<TaskCanceledException>(async () =>
-                {
-                    using var _ = await _client.SendAsync(Req(version, HttpMethod.Post, "/api/payload", content), cts.Token);
-                });
-            }
+            for (int round = 0; round < HugeRounds; round++) await AbortedHugeUpload(version, body);
             await Task.Delay(1000); // let the server observe the aborts
             long delta = GC.GetTotalAllocatedBytes(precise: true) - before;
-            TestContext.Out.WriteLine($"h{version}: allocated delta {delta:N0} bytes for 3 aborted uploads declaring {declared:N0}");
-            // Process-wide (client and server). A server that pre-sized to the declared length would add >= 1.5 GB.
-            Assert.That(delta, Is.LessThan(declared / 4));
+            TestContext.Out.WriteLine($"h{version} (HttpClient): allocated {delta:N0} bytes for {HugeRounds} aborted uploads declaring {HugeDeclared:N0} => {delta / HugeRounds:N0} bytes/request");
+            Assert.That(delta / HugeRounds, Is.LessThan(PerRequestAllocationBound));
             await AssertHealthy(version);
+        }
+
+        async Task AbortedHugeUpload(int version, byte[] body)
+        {
+            using var cts = new CancellationTokenSource();
+            // Declare 500 MB, deliver only part of the document, then abort.
+            using var content = new SlowContent(body, HugeDeclared, stopAfter: 64 * 1024, stall: cts.Token);
+            cts.CancelAfter(150);
+            Assert.ThrowsAsync<TaskCanceledException>(async () =>
+            {
+                using var _ = await _client.SendAsync(Req(version, HttpMethod.Post, "/api/payload", content), cts.Token);
+            });
+        }
+
+        async Task<Socket> RawConnect()
+        {
+            var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            await s.ConnectAsync(IPAddress.Loopback, new Uri(_h1).Port);
+            return s;
+        }
+
+        static byte[] RawRequest(long declared, int bodyBytes)
+        {
+            var head = System.Text.Encoding.ASCII.GetBytes(
+                "POST /api/payload HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: " + declared + "\r\n\r\n");
+            var all = new byte[head.Length + bodyBytes];
+            head.CopyTo(all, 0);
+            var prefix = System.Text.Encoding.ASCII.GetBytes("{\"pay_id\":1,\"text_blob\":\"");
+            for (int i = 0; i < bodyBytes; i++) all[head.Length + i] = i < prefix.Length ? prefix[i] : (byte)'a';
+            return all;
+        }
+
+        // Raw sockets: the client side allocates (almost) nothing, so this isolates the server.
+        [Test]
+        public async Task HugeDeclaredContentLength_RawSocket_ServerAllocatesLittle()
+        {
+            await AssertHealthy(1);
+            await AssertHealthy(1);
+            var request = RawRequest(HugeDeclared, 64 * 1024);
+            async Task One()
+            {
+                using var s = await RawConnect();
+                await s.SendAsync(request, SocketFlags.None);
+                await Task.Delay(150); // the server is now waiting for the rest of the body
+            }
+            await One();
+            await Task.Delay(500);
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            long before = GC.GetTotalAllocatedBytes(precise: true);
+            for (int i = 0; i < HugeRounds; i++) await One();
+            await Task.Delay(1000);
+            long delta = GC.GetTotalAllocatedBytes(precise: true) - before;
+            TestContext.Out.WriteLine($"h1 (raw socket): allocated {delta:N0} bytes for {HugeRounds} aborted uploads declaring {HugeDeclared:N0} => {delta / HugeRounds:N0} bytes/request");
+            Assert.That(delta / HugeRounds, Is.LessThan(PerRequestAllocationBound));
+            await AssertHealthy(1);
+        }
+
+        // Slow-upload amplification: many connections each declare 1 MB and send ~100 bytes, then pause.
+        // The server must not hold a buffer sized to the declared length for each of them.
+        [Test]
+        public async Task SlowUploads_ManyConnections_DoNotAmplifyMemory()
+        {
+            const int connections = 50;
+            const int declared = 1_000_000;
+            await AssertHealthy(1);
+            await AssertHealthy(1);
+            await Task.Delay(500);
+            var request = RawRequest(declared, 100);
+            var sockets = new List<Socket>();
+            try
+            {
+                long before = GC.GetTotalMemory(forceFullCollection: true);
+                for (int i = 0; i < connections; i++)
+                {
+                    var s = await RawConnect();
+                    sockets.Add(s);
+                    await s.SendAsync(request, SocketFlags.None);
+                }
+                await Task.Delay(1500); // let every request reach the formatter and wait for the rest of its body
+                long after = GC.GetTotalMemory(forceFullCollection: true);
+                long growth = after - before;
+                TestContext.Out.WriteLine($"{connections} stalled uploads declaring {declared:N0} bytes each: GC.GetTotalMemory grew {growth:N0} bytes ({growth / connections:N0} bytes/connection); declared total {(long)connections * declared:N0}");
+                Assert.That(growth, Is.LessThan(10L * 1024 * 1024));
+            }
+            finally
+            {
+                foreach (var s in sockets) s.Dispose();
+            }
+            await Task.Delay(500);
+            await AssertHealthy(1);
+        }
+
+        // Guards the thread-static builder / span lifetime: many simultaneous requests of very different sizes must each
+        // get back exactly their own payload.
+        [TestCase(1)]
+        [TestCase(2)]
+        public async Task ConcurrentMixedSizeRequests_EachResponseEqualsItsRequest(int version)
+        {
+            var sizes = new[] { (2, 10), (1500, 30_000), (40_000, 1_200_000), (5, 200_000) };
+            var tasks = Enumerable.Range(0, 64).Select(async i =>
+            {
+                var (items, blob) = sizes[i % sizes.Length];
+                var p = TestData.Build(items, blob);
+                p.Id = i;
+                p.Blob = new string((char)('a' + i % 26), blob);
+                p.Items.Add(new Item { Id = 1000 + i, Name = "unique" + i });
+                var body = TestData.ToWire(p);
+                using var content = new SlowContent(body, i % 2 == 0 ? body.Length : null, chunk: 4096 + 997 * i);
+                using var resp = await _client.SendAsync(Req(version, HttpMethod.Post, "/api/payload", content));
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), "request " + i);
+                var bytes = await resp.Content.ReadAsByteArrayAsync();
+                DeepEqual(JsonDocument.Parse(body).RootElement, JsonDocument.Parse(bytes).RootElement, "$[" + i + "]");
+            }).ToArray();
+            await Task.WhenAll(tasks);
         }
 
         [TestCase(1)]

@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics.CodeAnalysis;
 using JsonSrcGen;
 using Microsoft.AspNetCore.Mvc;
 
@@ -57,10 +59,55 @@ namespace CompileSafety
     // Generic [Json] classes are not supported by the generator (type arguments are only understood for
     // List/Dictionary/Nullable/array properties), so there is deliberately no generic root here.
 
+    // Output-only: 'required' members cannot be created by the generated formatter, so input falls back to System.Text.Json.
+    [Json]
+    public class WithRequired
+    {
+        [JsonName("req_value")]
+        public required int Value { get; set; }
+    }
+
+    // Output-only: the only parameterless constructor is [Obsolete].
+    [Json]
+    public class WithObsoleteCtor
+    {
+        [Obsolete]
+        public WithObsoleteCtor() { }
+
+        [JsonName("obs_value")]
+        public int Value { get; set; }
+    }
+
+    // Output-only: the only parameterless constructor is [Obsolete(error: true)].
+    [Json]
+    public class WithObsoleteErrorCtor
+    {
+        [Obsolete("x", true)]
+        public WithObsoleteErrorCtor() { }
+
+        [JsonName("err_value")]
+        public int Value { get; set; }
+    }
+
+    // Input-capable: the constructor promises to set the required member.
+    [Json]
+    public class WithSetsRequired
+    {
+        [SetsRequiredMembers]
+        public WithSetsRequired() { Value = 0; }
+
+        [JsonName("sr_value")]
+        public required int Value { get; set; }
+    }
+
     [ApiController]
     [Route("app")]
     public class AppController : ControllerBase
     {
+        [HttpPost("required")] public WithRequired Required(WithRequired m) => m;
+        [HttpPost("obsolete")] public WithObsoleteCtor Obs(WithObsoleteCtor m) => m;
+        [HttpPost("obsolete-error")] public WithObsoleteErrorCtor ObsErr(WithObsoleteErrorCtor m) => m;
+        [HttpPost("sets-required")] public WithSetsRequired SetsReq(WithSetsRequired m) => m;
         [HttpPost("model")] public AppModel Model(AppModel m) => m;
         [HttpPost("recursive")] public Recursive Rec(Recursive m) => m;
         [HttpPost("nullables")] public WithNullables Nul(WithNullables m) => m;

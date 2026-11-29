@@ -59,6 +59,15 @@ namespace CompileSafety
         [Test] public async SysTask Struct_GoesThroughJsonSrcGen() => Assert.That(await Post("/app/struct", "{\"sx\":5}"), Is.EqualTo("{\"sx\":5}"));
         [Test] public async SysTask Nullables_GoThroughJsonSrcGen() => Assert.That(await Post("/app/nullables", "{\"n_int\":null,\"n_str\":\"a\"}"), Does.Contain("\"n_str\":\"a\""));
 
+        // Output-only types: the response is written by JsonSrcGen (renamed property), but the request body is read by
+        // System.Text.Json, which ignores [JsonName] and binds the C# property name. A JsonSrcGen reader would echo 0.
+        [Test] public async SysTask RequiredMember_OutputOnly() => Assert.That(await Post("/app/required", "{\"Value\":5}"), Is.EqualTo("{\"req_value\":5}"));
+        [Test] public async SysTask ObsoleteCtor_OutputOnly() => Assert.That(await Post("/app/obsolete", "{\"Value\":6}"), Is.EqualTo("{\"obs_value\":6}"));
+        [Test] public async SysTask ObsoleteErrorCtor_OutputOnly() => Assert.That(await Post("/app/obsolete-error", "{\"Value\":7}"), Is.EqualTo("{\"err_value\":7}"));
+
+        // Input-capable: JsonSrcGen reads the renamed property.
+        [Test] public async SysTask SetsRequiredMembers_InputViaJsonSrcGen() => Assert.That(await Post("/app/sets-required", "{\"sr_value\":8}"), Is.EqualTo("{\"sr_value\":8}"));
+
         [Test]
         public async SysTask Recursive_FallsBackToSystemTextJson()
         {

@@ -122,6 +122,16 @@ namespace AspNetCoreTests
 
         // ---- round trips; renamed properties prove the generated formatters ran ----
 
+        [TestCase("/api/required", "value")]
+        [TestCase("/api/obsolete-ctor", "value")]
+        [TestCase("/api/initialized-required", "wire_value")]
+        public async Task ConstructorEligibility_SelectsInputFormatter_AndKeepsGeneratedOutput(string path, string inputName)
+        {
+            var r = await Post(path, "{\"" + inputName + "\":37}");
+            AssertOk(r);
+            Assert.That(r.Json().GetProperty("wire_value").GetInt32(), Is.EqualTo(37));
+        }
+
         [Test]
         public async Task Class_RoundTrips_WithJsonName()
         {
@@ -344,6 +354,38 @@ namespace AspNetCoreTests
         }
 
         // ---- errors and null ----
+
+        [Test]
+        public async Task InvalidInput_ReturnsGenericModelError_WithoutBodyText()
+        {
+            const string bodyMarker = "private-request-body-marker";
+            var r = await Post("/api/item", bodyMarker);
+            Assert.That(r.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(r.Json().GetProperty("errors").EnumerateObject().SelectMany(e => e.Value.EnumerateArray()).Select(v => v.GetString()),
+                Does.Contain("The JSON request body is invalid."));
+            Assert.That(r.Text(), Does.Not.Contain(bodyMarker));
+        }
+
+        [TestCase(0, 1, long.MaxValue, 16384)] // The header alone cannot cause a large first rent.
+        [TestCase(0, 20000, null, 40000)]
+        [TestCase(16384, 16385, 24000L, 24000)] // Don't double past a known end.
+        [TestCase(16384, 40000, 24000L, 40000)] // Received bytes take precedence over the hint.
+        public void BodyBuffer_GrowsWithReceivedData(int current, int received, long? declared, int expected)
+        {
+            Assert.That(JsonSrcGenInputFormatter.NextCapacity(current, received, declared), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void BodyLength_OverArrayLimit_Throws413()
+        {
+            Assert.That(JsonSrcGenInputFormatter.CheckedBodyLength(1, Array.MaxLength - 1), Is.EqualTo(Array.MaxLength));
+            foreach (long next in new[] { (long)Array.MaxLength, long.MaxValue })
+            {
+                var ex = Assert.Throws<BadHttpRequestException>(() => JsonSrcGenInputFormatter.CheckedBodyLength(1, next));
+                Assert.That(ex!.StatusCode, Is.EqualTo(413));
+                Assert.That(ex.Message, Is.EqualTo("Request body too large."));
+            }
+        }
 
         [TestCase("{\"Id\":1,\"full_name\":")]
         [TestCase("{\"Id\":1,\"full_name\":\"abc")]

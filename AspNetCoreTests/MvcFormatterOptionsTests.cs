@@ -122,6 +122,42 @@ namespace AspNetCoreTests
         }
 
         [Test]
+        public async Task SecondConfigure_UsesTheFirstFormattersOptions()
+        {
+            await using var s = await Start(b => b.AddJsonSrcGen(o => o.MaxDepth = 1)
+                .AddJsonSrcGen(o => o.ValidateJson = true));
+            var response = await Post(s, "/api/outer", "{\"the_inner\":{\"Id\":3}}");
+            Assert.That(response.Response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), response.Body);
+        }
+
+        sealed class CustomJsonInput : InputFormatter
+        {
+            public CustomJsonInput() => SupportedMediaTypes.Add("application/json");
+            public override Task<InputFormatterResult> ReadRequestBodyAsync(InputFormatterContext context) => throw new NotSupportedException();
+        }
+
+        sealed class CustomJsonOutput : OutputFormatter
+        {
+            public CustomJsonOutput() => SupportedMediaTypes.Add("application/json");
+            public override Task WriteResponseBodyAsync(OutputFormatterWriteContext context) => throw new NotSupportedException();
+        }
+
+        [Test]
+        public async Task Registration_PrecedesFirstCustomJsonFormatter()
+        {
+            await using var s = await Start(b => b.AddMvcOptions(o =>
+            {
+                o.InputFormatters.Insert(0, new CustomJsonInput());
+                o.OutputFormatters.Insert(0, new CustomJsonOutput());
+            }).AddJsonSrcGen());
+            var options = s.Host.Services.GetRequiredService<IOptions<MvcOptions>>().Value;
+            Assert.That(options.InputFormatters[0], Is.InstanceOf<JsonSrcGenInputFormatter>());
+            Assert.That(options.OutputFormatters[0], Is.InstanceOf<JsonSrcGenOutputFormatter>());
+            Assert.That(options.InputFormatters[1], Is.InstanceOf<CustomJsonInput>());
+            Assert.That(options.OutputFormatters[1], Is.InstanceOf<CustomJsonOutput>());
+        }
+
+        [Test]
         public void GeneratedFormatterTypes_AreInternal_WithBothConstructors()
         {
             foreach (var type in new[] { typeof(JsonSrcGenInputFormatter), typeof(JsonSrcGenOutputFormatter), typeof(JsonSrcGenFormatterOptions) })
@@ -178,7 +214,7 @@ namespace AspNetCoreTests
             var response = await s.Client.SendAsync(request);
             var body = await response.Content.ReadAsStringAsync();
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), body);
-            Assert.That(body, Does.Not.Contain("Invalid JSON"), "empty body must be NoValue, not a parse failure");
+            Assert.That(body, Does.Not.Contain("The JSON request body is invalid."), "empty body must be NoValue, not a parse failure");
         }
     }
 }
