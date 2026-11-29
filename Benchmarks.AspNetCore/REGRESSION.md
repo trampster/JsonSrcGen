@@ -3,8 +3,8 @@
 Verdict is at the bottom; it is based strictly on the numbers below.
 
 ## Method
-- Harness: CuriousBenchmarks @ 75b9bce (detached worktree `C:\repos\.local\jsg50-cb-wt`), project `src/main/Benchmarks.Serializers.Json`, JsonSrcGen via central package management, local feed `C:\repos\.local\jsg50-feed` (`1.1.1-baseline` = upstream master, `1.1.1-pr50` = PR branch).
-- Built each variant `-c Release -f net10.0` with generated files emitted; binaries copied to `jsg50-bin-baseline` / `jsg50-bin-pr50` via `-o`.
+- Harness: CuriousBenchmarks @ 75b9bce (a detached git worktree outside this repository), project `src/main/Benchmarks.Serializers.Json`, JsonSrcGen via central package management, a local NuGet feed outside this repository (`1.1.1-baseline` = upstream master, `1.1.1-pr50` = PR branch).
+- Built each variant `-c Release -f net10.0` with generated files emitted; binaries copied to a separate output directory per variant via `-o`.
 - Benchmarked: `--filter *JsonSrcGen* --job medium --runtimes net10.0`, separate `--artifacts` per run, interleaved baseline, pr50, baseline, pr50 (R1..R4), ~13 min each, 2026-11-28 16:38–17:30 (local time). Medium job: IterationCount=15, LaunchCount=2, WarmupCount=10.
 - Caveat: BenchmarkDotNet (net10.0 toolchain) re-generates and rebuilds the benchmark project from source (from the worktree cwd), so each run measured a binary freshly built with Directory.Packages.props set to that run's variant; the pre-built copied binaries were only used as the launcher.
 - Ratio columns: "all" = mean of the two pr50 runs / mean of the two baseline runs (as requested); also shown: pair 2 (R4/R3) and pair 1 (R2/R1) separately.
@@ -57,4 +57,4 @@ Same binaries, same worktree, `--job medium --runtimes net10.0`, interleaved bas
 
 The pr50 build is faster in 2 of 3 pairs at N=1000 and in 3 of 3 pairs at N=100. The single slower pair (run 3, N=1000) has the largest error in the set. The earlier +5.4% was noise.
 
-**Final conclusion: no regression.** The generated serializer source is byte-identical, allocations are identical, and on a quiet machine every timing ratio is 1.00 within run-to-run noise.
+**Final conclusion: no generated-converter regression demonstrated in this harness.** The proof is the byte-identical generated source plus identical allocations; timings corroborate it. The noisy first pair ranged 0.74–1.13 per row; on the quiet machine the targeted rerun ratios were 0.95–1.07 per pair, with means 0.99–1.01. This is separate from the ASP.NET Core end-to-end results.

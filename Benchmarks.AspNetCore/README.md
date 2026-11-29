@@ -4,6 +4,53 @@ Evidence for the generated ASP.NET Core integration (issue #50 / PR #76): one ge
 (`JsonSrcGenInputFormatter`/`JsonSrcGenOutputFormatter`, template `JsonSrcGen/AspNetCoreFormatters.cs.template`) with a type -> index dispatch and a direct `JsonConverter` call.
 This round replaces the earlier hand-written-candidate suites (review finding S8): the read, write and end-to-end suites now call the **real generated formatters**.
 
+## Review follow-up: completed reads, Windows recheck, and Linux/load
+
+The tables below this section are historical; do not treat their relative rankings as a post-change rerun.
+
+### Windows MediumRun (.NET 10.0.15)
+
+The [completed-read fixture](results/followup-windows-completed-bdn.md) presents the identical contiguous body to the generated formatter in two ways. Setup checks the parsed model and observes `ArrayPoolEventSource.BufferRented` outside timing: completed with data takes one read and **zero rents**; incomplete with data followed by an empty completed read takes two reads and **one rent**. This proves the contiguous zero-copy branch was exercised, not that transport reads normally reach it. Managed bytes are identical because the alternative rents from a warm pool.
+
+| Payload | Copy mean | Completed mean | Allocated either way |
+|---|---:|---:|---:|
+| Small (110 B) | 0.980 µs | 0.738 µs | 232 B |
+| Large (115,393 B) | 351.2 µs | 325.6 µs | 144,704 B |
+
+The completed fixture was faster by point estimate (25% small, 7% large), but both cases were noisy; the run is stronger evidence for eliminating the rent/copy than for a specific speedup.
+
+The Windows MediumRun recheck covers all 16 ShippedFormatterRead cases, split by method: [shipped](results/followup-windows-read-bdn.md), [hand stream](results/followup-windows-read-hand-bdn.md), [STJ reflection](results/followup-windows-read-stjreflection-bdn.md), and [STJ source-gen](results/followup-windows-read-stjsourcegen-bdn.md). All measured shipped read means were lower than the STJ means, but separate runs limit the accuracy of the ratios. The historical comparison below lists the shipped rows. **Bold** marks an observed increase >10%. CL in read rows means *request* Content-Length.
+
+All 36 Kestrel cases also finished: [shipped](results/followup-windows-kestrel-bdn.md), [STJ hosts](results/followup-windows-kestrel-stj-bdn.md), [pipe framing controls](results/followup-windows-kestrel-pipe-bdn.md), [hand-reader controls](results/followup-windows-kestrel-hand-bdn.md), and [ToArray controls](results/followup-windows-kestrel-toarray-bdn.md). Shipped beat both STJ hosts on Large by point estimate (fixed: 1.364 vs 1.855–2.429 ms; chunked: 1.023 vs 1.468–1.510 ms), but not on Small (fixed: 302 vs 222–297 µs; chunked: 336 vs 245–292 µs). Small shipped-read/hand-output controls ran at 113–121 µs in a separate batch; they share the shipped input path, so the Small old/new difference is not sufficient to attribute the slowdown to the reader. The Windows pipe controls reproduced a Large mean penalty with response Content-Length (fixed 2.347 vs 1.984 ms; chunked 3.057 vs 1.195 ms); the no-header ToArray control allocated 489–492 KiB vs 376–379 KiB shipped.
+
+| Case | Historical mean (µs) | Follow-up mean (µs) | Change | Follow-up allocation |
+|---|---:|---:|---:|---:|
+| Read Small, no CL | 0.887 | 1.225 | **+38%** | 776 B |
+| Read Small, CL | 0.922 | 1.176 | **+28%** | 776 B |
+| Read Large, no CL | 206.760 | 289.635 | **+40%** | 145,248 B |
+| Read Large, CL | 200.386 | 344.578 | **+72%** | 145,248 B |
+| Kestrel Small, fixed | 119.8 | 301.5 | **+152%** | 6.95 KiB |
+| Kestrel Small, chunked | 150.2 | 336.1 | **+124%** | 8.04 KiB |
+| Kestrel Large, fixed | 1,151.6 | 1,363.7 | **+18%** | 376.10 KiB |
+| Kestrel Large, chunked | 961.9 | 1,023.1 | +6% | 379.18 KiB |
+
+These are regression **flags**, not a causal estimate of the read change: the historical build was not interleaved, BDN found multimodal cases, and the same machine showed large run-to-run drift. The unchanged hand-stream control also rose to 265.171/338.718 µs for Large without/with request CL (historical 207.509/201 µs), supporting a substantial common environment effect. The shipped Large means are 9% and 2% above the hand control in these separate runs. Read allocations were unchanged. The new strategy can rent and copy again as an incomplete body grows rather than pre-sizing from the declared length; unchanged managed allocations do not rule out that cost. An alternating old/new run with identical fixtures and contemporaneous controls is needed to isolate it.
+
+### 64 concurrent clients
+
+[Windows load: 24 rows](results/followup-windows-load.md) · [WSL2 Linux load: 24 rows](results/followup-linux-load.md). Both runs per host/configuration use 5 s warmup and a 15 s request-start window, draining in-flight requests before taking end stats. HTTP/1.1 keeps connections alive; cleartext HTTP/2 multiplexes 64 workers over one connection. Server allocations are approximate process-wide GC deltas per attempt; client and server run on the same machine. Percentiles are full echo round-trip times, not just JSON. Host order was fixed; hardware and scheduling drift are confounded with host order.
+
+- **Windows:** JsonSrcGen led throughput in both HTTP/1.1 passes for each size, most clearly on Large (2,244/475 req/s vs the best STJ result of 1,430/270). HTTP/2 was mixed: Small lost to STJ source-gen in run 1 (46,869 vs 56,206 req/s), and Large narrowly lost to STJ reflection in run 1 (1,013 vs 1,024 req/s). Small HTTP/1.1 and Large HTTP/1.1 absolute throughput varied several-fold; don't generalize these margins. No errors.
+- **WSL2:** JsonSrcGen led throughput in both runs of all four combinations and used less server memory per request. It did **not** always win p99 (e.g. Large HTTP/1.1 run 1: 195.56 vs reflection's 170.77 ms). Large HTTP/2 reflection run 1 recorded one ~60 s timeout; draining that request depressed measured req/s to 249 vs 1,047 on the repeat. Keep that row but don't use it as a normal throughput comparison.
+
+### Is the response Content-Length stall Windows-only?
+
+[Linux probe](results/followup-linux-probe.md) and [Windows probe](results/followup-windows-probe.txt), each 2,000 samples per pass. For Large with a fixed-length **request**, the hand pipe controls differ only by adding a **response** Content-Length: Windows p90 was 15.23 ms with the header vs 7.73 ms without (added-header repeat 11.11 ms; shipped repeat 1.70 ms); Ubuntu/WSL2 p90 was 0.92 vs 0.96 ms (added-header repeat 1.16 ms). The fixed-request stall reproduced on this Windows host, not in this Linux environment; this doesn't establish a universal OS boundary or mechanism. Large chunked requests were noisier. On WSL2 Large fixed, shipped p50/p90/p99 was 0.63/0.97/1.78 ms vs 1.06/1.48/2.40 for STJ source-gen and 1.65/4.96/6.08 for the initial STJ reflection pass (repeat 0.97/1.34/2.18). Small fixed and Large chunked do not show a consistent shipped win across percentiles and passes.
+
+**Contention:** the preflight command-line check found no foreign `cb-paper`/`cb-head` BDN process (zero wait) before each of the completed-read, read, Kestrel, Windows probe/load and WSL2 probe/load suites. This was not continuous monitoring and does not rule out other load, thermal drift or WSL scheduling noise.
+
+## Historical benchmark suites
+
 | Suite | Class | What it measures |
 |---|---|---|
 | A | `TypeDispatchN01..N64` | type -> index dispatch strategies (micro) |

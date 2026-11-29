@@ -148,7 +148,7 @@ namespace Benchmarks.AspNetCore
                 using var bad = new StringContent("{\"Id\": oops", Encoding.UTF8, "application/json");
                 using var r = await _client.PostAsync(new Uri(h.Address, "/echo/item"), bad);
                 var t = await r.Content.ReadAsStringAsync();
-                if ((int)r.StatusCode != 400 || !t.Contains("Invalid JSON in the request body"))
+                if ((int)r.StatusCode != 400 || !t.Contains("The JSON request body is invalid."))
                     throw new InvalidOperationException(h.Name + ": JsonSrcGenInputFormatter was not used for the request body: " + (int)r.StatusCode + " " + t);
             }
 
