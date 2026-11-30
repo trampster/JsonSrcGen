@@ -905,11 +905,10 @@ namespace JsonSrcGen
 
         public static ReadOnlySpan<char> SkipProperty(this ReadOnlySpan<char> json)
         {
-            // Skips exactly one JSON value and returns the remaining json, starting at the ',' or '}' that ends the value
-            // at depth 0. Tracks {} and [] depth; inside strings, a backslash escapes the next char.
-            // One switch per char outside strings and a tight loop over each string. The branches are predictable, so the
-            // caller can continue before the end position is known; a vectorized scan was measured slower in that context.
-            int depth = 0;
+            // Skips exactly one JSON value and returns the remaining json, starting at the ',' or '}' that ends the value.
+            // Strings honour backslash escapes (SkipString); '[' and '{' start a nested container that is skipped up to
+            // its matching closing bracket (SkipContainer). Plain scalar loops on purpose: they end on well predicted
+            // branches, so the caller runs ahead before the end position is known (a Vector128 walk measured slower here).
             for (int index = 0; index < json.Length; index++)
             {
                 var character = json[index];
@@ -921,65 +920,117 @@ namespace JsonSrcGen
                 switch (character)
                 {
                     case '\"':
-                        while (true)
-                        {
-                            index++;
-                            if ((uint)index >= (uint)json.Length)
-                            {
-                                throw new InvalidJsonException("Failed to find end of property", json);
-                            }
-                            char stringChar = json[index];
-                            if (stringChar == '\"')
-                            {
-                                break;
-                            }
-                            if (stringChar == '\\')
-                            {
-                                // the next char is escaped
-                                index++;
-                            }
-                        }
+                        index = SkipString(json, index);
                         break;
                     case '{':
                     case '[':
-                        depth++;
-                        break;
-                    case ']':
-                        if (depth > 0)
-                        {
-                            depth--;
-                        }
+                        index = SkipContainer(json, index);
                         break;
                     case '}':
-                        if (depth == 0)
-                        {
-                            //end of class that the property is in
-                            return json.Slice(index);
-                        }
-                        depth--;
-                        break;
                     case ',':
-                        if (depth == 0)
-                        {
-                            return json.Slice(index);
-                        }
-                        break;
+                        //end of the property value (or of the class that the property is in)
+                        return json.Slice(index);
                 }
             }
-            throw new InvalidJsonException("Failed to find end of property", json);
+            throw EndOfPropertyNotFound(json);
+        }
+
+        // index is at the opening quote of a string; returns the index of its closing quote
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static int SkipString(ReadOnlySpan<char> json, int index)
+        {
+            while (true)
+            {
+                index++;
+                if ((uint)index >= (uint)json.Length)
+                {
+                    throw EndOfPropertyNotFound(json);
+                }
+                var character = json[index];
+                if (character == '\"')
+                {
+                    return index;
+                }
+                if (character == '\\')
+                {
+                    // the next char is escaped
+                    index++;
+                }
+            }
+        }
+
+        // index is at an opening '[' or '{'; returns the index of the matching closing bracket.
+        // Inside a container only quotes and brackets matter, so ',' ':' digits and upper case letters are passed over
+        // with a single range test. [] and {} share one depth counter (mismatched brackets are invalid JSON anyway).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static int SkipContainer(ReadOnlySpan<char> json, int index)
+        {
+            int depth = 1;
+            while (true)
+            {
+                index++;
+                if ((uint)index >= (uint)json.Length)
+                {
+                    throw EndOfPropertyNotFound(json);
+                }
+                var character = json[index];
+                if ((uint)(character - ',') <= (uint)('Z' - ','))
+                {
+                    continue;
+                }
+                if (character == '\"')
+                {
+                    index = SkipString(json, index);
+                    continue;
+                }
+                // '[' | 0x20 == '{' and ']' | 0x20 == '}'
+                int bracket = character | 0x20;
+                if (bracket == '{')
+                {
+                    depth++;
+                }
+                else if (bracket == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        return index;
+                    }
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static InvalidJsonException EndOfPropertyNotFound(ReadOnlySpan<char> json)
+        {
+            return new InvalidJsonException("Failed to find end of property", json);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ReadOnlySpan<char> ReadToQuote(this ReadOnlySpan<char> json)
         {
+            // Returns the property name: everything up to the first quote that is not escaped. A quote preceded by an odd
+            // run of backslashes belongs to the name (such a name matches no known property and is skipped as unknown).
             for (int index = 0; index < json.Length; index++)
             {
-                if (json[index] == '\"')
+                if (json[index] == '\"' && (index == 0 || json[index - 1] != '\\' || !IsEscapedQuote(json, index)))
                 {
                     return json.Slice(0, index);
                 }
             }
             throw new InvalidJsonException($"Unexpected end of json while looking for '\"'", json);
+        }
+
+        // json[quoteIndex - 1] is a backslash; the quote is escaped when the run of backslashes in front of it is odd
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool IsEscapedQuote(ReadOnlySpan<char> json, int quoteIndex)
+        {
+            int start = quoteIndex - 1;
+            while (start > 0 && json[start - 1] == '\\')
+            {
+                start--;
+            }
+            return ((quoteIndex - start) & 1) == 1;
         }
 
         public static bool EqualsString(this ReadOnlySpan<char> json, string other)

@@ -6,9 +6,9 @@ using System.Text;
 
 namespace UnitTests
 {
-    // Edge cases for SkipProperty, which scans in 16-byte / 16-char blocks when vector hardware is available and
-    // falls back to a byte-by-byte loop for the tail. Block boundaries are relative to the start of the skipped value,
-    // so every pattern is tried at every offset from 0 to 130 (this covers 15/16, 31/32, 63/64 and 127/128).
+    // Edge cases for SkipProperty (a scalar loop per value, with nested loops for strings and containers).
+    // Every pattern is tried at every offset from 0 to 130 so that escapes and terminators land at every position
+    // relative to the start of the value, including any block size a future vectorized scan might use.
     // SkipProperty must return the slice starting at the ',' or '}' that ends the value at depth 0.
     public class SkipPropertyEdgeCaseTests
     {
@@ -186,8 +186,9 @@ namespace UnitTests
         [Test]
         public void RandomInputs_MatchByteByByteReference()
         {
-            // Mostly structural and escape characters, plus non-ASCII characters whose low byte is structural
-            // (U+0422 -> 0x22, U+045C -> 0x5C, U+017B -> 0x7B, U+012C -> 0x2C, U+015D -> 0x5D, U+017D -> 0x7D).
+            // Mostly structural and escape characters, plus non-ASCII characters whose low byte equals a structural
+            // character (U+0422 -> 0x22, U+045C -> 0x5C, U+017B -> 0x7B, U+012C -> 0x2C, U+015D -> 0x5D, U+017D -> 0x7D):
+            // the char variant must compare whole chars, never a truncated byte.
             string[] alphabet = { "\"", "\\", "{", "}", "[", "]", ",", ":", "a", "1", " ", "|", "Т", "ќ", "Ż", "Ĭ", "ŝ", "Ž", "😀", "\"\"", "\\\\", "aaaaaaaaaaaaaaaa" };
             var random = new Random(20261129);
             for (int n = 0; n < 20000; n++)

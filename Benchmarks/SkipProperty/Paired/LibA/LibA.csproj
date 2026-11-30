@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+		<AssemblyName>SkipPropertyPaired.LibA</AssemblyName>
+		<!-- Baseline generator (A). Override with -p:JsonSrcGenA=...; defaults to this tree's generator. -->
+		<JsonSrcGenA Condition="'$(JsonSrcGenA)' == ''">..\..\..\..\JsonSrcGen\JsonSrcGen.csproj</JsonSrcGenA>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Lib.cs" />
+		<ProjectReference Include="$(JsonSrcGenA)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+</Project>

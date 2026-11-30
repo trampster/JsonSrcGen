@@ -12,6 +12,12 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<!-- Paired is a separate project in a subfolder -->
+		<Compile Remove="Paired\**" />
+		<None Remove="Paired\**" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
 	</ItemGroup>
 

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+		<AssemblyName>SkipPropertyPaired.LibC</AssemblyName>
+		<!-- Third variant (C). Defaults to the baseline generator A, as a separate assembly, for the A/A noise floor. Override with -p:JsonSrcGenC=... to compare a second candidate. -->
+		<JsonSrcGenC Condition="'$(JsonSrcGenC)' == ''">$(JsonSrcGenA)</JsonSrcGenC>
+		<JsonSrcGenC Condition="'$(JsonSrcGenC)' == ''">..\..\..\..\JsonSrcGen\JsonSrcGen.csproj</JsonSrcGenC>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Lib.cs" />
+		<ProjectReference Include="$(JsonSrcGenC)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+</Project>
