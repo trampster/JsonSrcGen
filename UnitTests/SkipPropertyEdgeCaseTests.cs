@@ -139,10 +139,95 @@ namespace UnitTests
             AssertThrows(new string('{', 1000) + new string('}', 999));
         }
 
-        // Byte-by-byte reference with the required semantics. Returns the index of the terminating ',' or '}', or -1 if it would throw.
+        // Kinds of nested containers, outermost first: true for '[', false for '{'. The patterns mix both kinds irregularly.
+        static bool[] MixedKinds(int depth, int seed)
+        {
+            var random = new Random(seed);
+            var kinds = new bool[depth];
+            for (int i = 0; i < depth; i++) kinds[i] = random.Next(3) != 0;
+            return kinds;
+        }
+
+        static string Open(bool isArray) => isArray ? "[1,\"],}\"," : "{\"k,]\":";
+        static string Close(bool isArray) => isArray ? "]" : "}";
+        static string WrongClose(bool isArray) => isArray ? "}" : "]";
+
+        // Containers 1..kinds.Length opened, then closed innermost first; container number mismatchAt (1 = outermost, 0 = none)
+        // is closed with the wrong bracket and the rest are closed correctly, so a skip that does not check kinds ends cleanly.
+        static string Nested(bool[] kinds, int mismatchAt)
+        {
+            var sb = new StringBuilder();
+            foreach (bool isArray in kinds) sb.Append(Open(isArray));
+            sb.Append('0');
+            for (int level = kinds.Length; level >= 1; level--)
+            {
+                bool isArray = kinds[level - 1];
+                if (!isArray) sb.Append(",\"z\":\"}]\""); // one more member before the object closes
+                sb.Append(level == mismatchAt ? WrongClose(isArray) : Close(isArray));
+            }
+            return sb.ToString();
+        }
+
+        static readonly int[] Depths = { 1, 2, 3, 62, 63, 64, 65, 66, 127, 128, 129, 130, 200, 257, 1000 };
+
+        [Test]
+        public void MixedNesting_AnyDepth_SkipsToTerminator()
+        {
+            foreach (int depth in Depths)
+            for (int seed = 0; seed < 4; seed++)
+            {
+                string value = Nested(MixedKinds(depth, seed), 0);
+                AssertSkipsTo(value, Tail);
+                AssertSkipsTo(value, "}");
+            }
+            // alternating kinds and all of one kind, past the 64 levels kept in one word
+            foreach (int depth in new[] { 64, 65, 129, 300 })
+            {
+                var alternating = new bool[depth];
+                for (int i = 0; i < depth; i++) alternating[i] = (i & 1) == 0;
+                AssertSkipsTo(Nested(alternating, 0), Tail);
+                AssertSkipsTo(Nested(new bool[depth], 0), Tail);
+                AssertSkipsTo(Nested(Array.ConvertAll(new bool[depth], _ => true), 0), Tail);
+            }
+        }
+
+        [Test]
+        public void MismatchedClose_AtDepth1_Throws()
+        {
+            AssertThrows("[1}" + Tail);
+            AssertThrows("{\"a\":1]" + Tail);
+            AssertThrows("[[1]}" + Tail);
+            AssertThrows("{\"a\":[1]]" + Tail);
+            AssertThrows("[\"]\"}" + Tail);     // the ']' in the string does not count
+            // a ']' after a complete value at depth 0 closes nothing the value opened
+            AssertThrows("1]" + Tail);
+            AssertThrows("\"s\"]" + Tail);
+            AssertThrows("[1]]" + Tail);
+            AssertThrows("]" + Tail);
+        }
+
+        [Test]
+        public void MismatchedClose_AtEveryDepthAndLevel_Throws()
+        {
+            foreach (int depth in Depths)
+            for (int seed = 0; seed < 4; seed++)
+            {
+                var kinds = MixedKinds(depth, seed);
+                // levels at and around the 64-level word, in the spilled part (> 64) and after it is restored (< 64)
+                foreach (int level in new[] { 1, 2, 32, 63, 64, 65, 66, 100, 128, 129, 130, 200, 256, 257, depth - 1, depth })
+                {
+                    if (level < 1 || level > depth) continue;
+                    AssertThrows(Nested(kinds, level) + Tail);
+                }
+            }
+        }
+
+        // Byte-by-byte reference with the required semantics. Returns the index of the terminating ',' or '}', or -1 if it
+        // would throw (end of input, or a ']' or '}' that does not close the innermost open container; at depth 0 the value is
+        // inside an object, so '}' ends it and ']' is a mismatch).
         static int Reference(IReadOnlyList<int> units)
         {
-            int depth = 0;
+            var open = new Stack<int>();
             bool inString = false;
             for (int index = 0; index < units.Count; index++)
             {
@@ -157,14 +242,16 @@ namespace UnitTests
                 {
                     case '"': inString = true; break;
                     case '{':
-                    case '[': depth++; break;
-                    case ']': if (depth > 0) depth--; break;
+                    case '[': open.Push(c); break;
+                    case ']':
+                        if (open.Count == 0 || open.Pop() != '[') return -1;
+                        break;
                     case '}':
-                        if (depth == 0) return index;
-                        depth--;
+                        if (open.Count == 0) return index;
+                        if (open.Pop() != '{') return -1;
                         break;
                     case ',':
-                        if (depth == 0) return index;
+                        if (open.Count == 0) return index;
                         break;
                 }
             }

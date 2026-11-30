@@ -949,6 +949,9 @@ namespace JsonSrcGen
                     case (byte)',':
                         //end of the property value (or of the class that the property is in)
                         return json.Slice(index);
+                    case (byte)']':
+                        // a ']' that closes nothing the value opened (the value is inside an object)
+                        throw MismatchedBracket(json, index);
                 }
             }
             throw EndOfPropertyNotFound(json);
@@ -980,10 +983,15 @@ namespace JsonSrcGen
 
         // index is at an opening '[' or '{'; returns the index of the matching closing bracket.
         // Inside a container only quotes and brackets matter, so ',' ':' digits and upper case letters are passed over
-        // with a single range test. [] and {} share one depth counter (mismatched brackets are invalid JSON anyway).
+        // with a single range test. The kinds of the open containers are a bit stack in a ulong (bit 0 = innermost
+        // container, 1 for '['): an open shifts its kind in, a close must match bit 0 (else MismatchedBracket) and shifts
+        // it out. Bit 5 tells the kinds apart: it is clear in '[' (0x5B) and ']' (0x5D) and set in '{' (0x7B) and '}' (0x7D).
+        // The ulong holds 64 levels; an open at depth 64 hands the rest of the value to SkipDeepContainer, so the loop here
+        // carries no spill state.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static int SkipContainer(ReadOnlySpan<byte> json, int index)
         {
+            ulong kinds = (uint)(~json[index] >> 5) & 1u;
             int depth = 1;
             while (true)
             {
@@ -1006,10 +1014,21 @@ namespace JsonSrcGen
                 int bracket = character | 0x20;
                 if (bracket == '{')
                 {
+                    if (depth == 64)
+                    {
+                        return SkipDeepContainer(json, index, kinds);
+                    }
+                    kinds = (kinds << 1) | ((uint)(~character >> 5) & 1u);
                     depth++;
                 }
                 else if (bracket == '}')
                 {
+                    // matches when the close is '}' (bit 5 set) and the bit is 0, or ']' (bit 5 clear) and the bit is 1
+                    if (((kinds ^ (uint)(character >> 5)) & 1) == 0)
+                    {
+                        throw MismatchedBracket(json, index);
+                    }
+                    kinds >>= 1;
                     depth--;
                     if (depth == 0)
                     {
@@ -1017,6 +1036,55 @@ namespace JsonSrcGen
                     }
                 }
             }
+        }
+
+        // index is at the opening bracket of container number 65; kinds holds containers 1..64 (bit 0 = number 64).
+        // Same scan as SkipContainer with the kinds of all open containers in a list; returns the index of the bracket that
+        // closes container number 1.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static int SkipDeepContainer(ReadOnlySpan<byte> json, int index, ulong kinds)
+        {
+            var open = new System.Collections.Generic.List<bool>(128); // true for '['
+            for (int bit = 63; bit >= 0; bit--)
+            {
+                open.Add(((kinds >> bit) & 1) != 0);
+            }
+            open.Add(json[index] == '[');
+            while (true)
+            {
+                index++;
+                if ((uint)index >= (uint)json.Length)
+                {
+                    throw EndOfPropertyNotFound(json);
+                }
+                var character = json[index];
+                if (character == '\"')
+                {
+                    index = SkipString(json, index);
+                }
+                else if (character == '[' || character == '{')
+                {
+                    open.Add(character == '[');
+                }
+                else if (character == ']' || character == '}')
+                {
+                    if (open[open.Count - 1] != (character == ']'))
+                    {
+                        throw MismatchedBracket(json, index);
+                    }
+                    open.RemoveAt(open.Count - 1);
+                    if (open.Count == 0)
+                    {
+                        return index;
+                    }
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static InvalidJsonException MismatchedBracket(ReadOnlySpan<byte> json, int index)
+        {
+            return new InvalidJsonException($"Mismatched '{(char)json[index]}'", Encoding.UTF8.GetString(json.Slice(index)));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1028,28 +1096,46 @@ namespace JsonSrcGen
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ReadOnlySpan<byte> ReadToQuote(this ReadOnlySpan<byte> json)
         {
-            // Returns the property name: everything up to the first quote that is not escaped. A quote preceded by an odd
-            // run of backslashes belongs to the name (such a name matches no known property and is skipped as unknown).
+            // Returns everything up to the first quote that is not escaped (the raw text: escapes are not decoded). The loop is
+            // master's; only when the quote it finds follows a backslash does the out-of-line ReadToUnescapedQuote decide.
+            // The generated code matches property names in this raw form, so a name written with escapes (\" or \u...) is not
+            // decoded into a known name and is skipped as unknown. A declared name that itself needs escaping (e.g.
+            // [JsonName("a\"b")]) never matches at all; that is a pre-existing generator issue (docs/skipproperty-fix.md).
             for (int index = 0; index < json.Length; index++)
             {
-                if (json[index] == '\"' && (index == 0 || json[index - 1] != '\\' || !IsEscapedQuote(json, index)))
+                if (json[index] == '\"')
                 {
+                    if (index != 0 && json[index - 1] == '\\')
+                    {
+                        return ReadToUnescapedQuote(json, index);
+                    }
                     return json.Slice(0, index);
                 }
             }
             throw new InvalidJsonException($"Unexpected end of json while looking for '\"'", Encoding.UTF8.GetString(json));
         }
 
-        // json[quoteIndex - 1] is a backslash; the quote is escaped when the run of backslashes in front of it is odd
+        // json[quoteIndex] is a quote and json[quoteIndex - 1] a backslash. Returns json up to the first quote at or after
+        // quoteIndex that is preceded by an even run of backslashes (an odd run escapes it).
         [MethodImpl(MethodImplOptions.NoInlining)]
-        static bool IsEscapedQuote(ReadOnlySpan<byte> json, int quoteIndex)
+        static ReadOnlySpan<byte> ReadToUnescapedQuote(ReadOnlySpan<byte> json, int quoteIndex)
         {
-            int start = quoteIndex - 1;
-            while (start > 0 && json[start - 1] == '\\')
+            for (int index = quoteIndex; index < json.Length; index++)
             {
-                start--;
+                if (json[index] == '\"')
+                {
+                    int start = index;
+                    while (start > 0 && json[start - 1] == '\\')
+                    {
+                        start--;
+                    }
+                    if (((index - start) & 1) == 0)
+                    {
+                        return json.Slice(0, index);
+                    }
+                }
             }
-            return ((quoteIndex - start) & 1) == 1;
+            throw new InvalidJsonException($"Unexpected end of json while looking for '\"'", Encoding.UTF8.GetString(json));
         }
 
         public static bool EqualsBytes(this ReadOnlySpan<byte> json, ReadOnlySpan<byte> other)

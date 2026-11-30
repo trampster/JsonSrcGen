@@ -12,9 +12,9 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<!-- Paired is a separate project in a subfolder -->
-		<Compile Remove="Paired\**" />
-		<None Remove="Paired\**" />
+		<!-- Paired and ReadToQuote are separate projects in subfolders -->
+		<Compile Remove="Paired\**;ReadToQuote\**" />
+		<None Remove="Paired\**;ReadToQuote\**" />
 	</ItemGroup>
 
 	<ItemGroup>

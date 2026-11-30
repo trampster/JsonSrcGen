@@ -78,6 +78,20 @@ namespace UnitTests
             Assert.That(user.Role, Is.Null);
         }
 
+        // Invalid JSON: a close that does not match the container it closes. With one depth counter for [] and {} (an earlier
+        // revision of this fix) the first two bodies ended the skip of "x" early and bound Role; the third, a stray ']' after
+        // a scalar, binds Role on master. All three must throw and leave Role unset.
+        [TestCase("{\"Name\":\"bob\",\"x\":[1},\"Role\":\"admin\"]}")]
+        [TestCase("{\"x\":{\"a\":1],\"Role\":\"admin\"}}")]
+        [TestCase("{\"Name\":\"bob\",\"x\":1],\"Role\":\"admin\"}")]
+        public void MismatchedBracketInUnknownValue_Throws_DoesNotBindKnownProperty(string json)
+        {
+            var user = new PropertyNameEscapeUser();
+
+            Assert.Throws<InvalidJsonException>(() => FromJson(user, json));
+            Assert.That(user.Role, Is.Null);
+        }
+
         [TestCase("{\"Role\\\\\":\"admin\",\"Name\":\"bob\"}")]           // name  Role\\  ends at the quote after an even run
         [TestCase("{\"\\\\\\\\\":\"admin\",\"Name\":\"bob\"}")]           // name is four backslashes
         [TestCase("{\"a\\\\\":1,\"Name\":\"bob\"}")]
