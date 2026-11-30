@@ -16,18 +16,19 @@ Every report states the commit it was produced at. Within one table all rows com
 
 | Report | When (local) | Produced at |
 |---|---|---|
-| Kestrel (36 cases, one invocation of the whole class) | 2026-11-29 09:45–10:04 | `23fc8cc` (branch HEAD; the only uncommitted change was this new `CorePaths` project) |
-| [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` |
+| Kestrel (36 cases, one invocation of the whole class) | 2026-11-29 09:45–10:04 | `23fc8cc` (branch HEAD at the time; that commit also contained a `SkipProperty` rewrite that has since been removed from this PR; these payloads contain only known properties, so `SkipProperty` is never called) |
+| [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` (same note as the Kestrel row) |
 | ShippedFormatterRead (24 cases) | 2026-11-29 03:00–03:18 | working tree on top of `1924298`; those fixes were committed one minute later as `93cf290`. **Not rerun at `23fc8cc`** (the fifth-review changes are not in this report). |
 | ShippedFormatterReadCompleted (4 cases) | 2026-11-29 02:35–02:40 | working tree on top of `a103398`, committed as `1924298`. Not rerun. |
 | Write, MVC selection, TypeDispatch, Content-Length probes | 2026-11-28 19:50–22:22 (probes 2026-11-29 00:38) | working trees between `d188491` and `bc4d7dc` (probes: before `5053b63`). Not rerun; absolute numbers are from earlier sessions. |
-| Serializer-core changed paths (`CorePaths`, CuriousBenchmarks A/B) | 2026-11-29 03:40–09:25 | `23fc8cc`; see [Round 5 in REGRESSION.md](REGRESSION.md#round-5-serializer-core-changes-in-23fc8cc-skipproperty-and-jsonutf8builderappend) |
+| Serializer-core `JsonUtf8Builder.Append` resize (CuriousBenchmarks A/B, builder micro-benchmarks) | 2026-11-29 03:40–09:45 | `23fc8cc` (the measured package also contained the `SkipProperty` rewrite, since removed from this PR); see [Round 5 in REGRESSION.md](REGRESSION.md#round-5-jsonutf8builderappend-resize-in-23fc8cc-vs-master) |
 
 Headline (ratios vs the comparison named, ± propagated 99.9% error; Kestrel and load numbers are from `23fc8cc`, Read numbers from the earlier tree above):
 * Read formatter, Large: STJ reflection takes 2.54 ± 0.03x (BDN Ratio ± RatioSD) as long as the default shipped formatter without Content-Length (2.57 ± 0.12x with it); STJ source-gen takes 2.51 ± 0.04x (2.52 ± 0.13x with it). Neither framing shows a measurable difference between the hand stream variant and shipped.
 * Kestrel (real server), shipped vs STJ **reflection**: Small fixed 0.73 ± 0.15; Small chunked 0.79 ± 0.07; Large fixed 0.83 ± 0.13; Large chunked 0.70 ± 0.03. Shipped vs STJ **source-gen**: Small fixed 0.85 ± 0.18; Small chunked 0.86 ± 0.10; Large fixed 0.78 ± 0.13; Large chunked 0.72 ± 0.03. STJ source-gen vs reflection: Small fixed 0.86 ± 0.20; Small chunked 0.92 ± 0.11; Large fixed 1.06 ± 0.13; Large chunked 0.97 ± 0.04. Where the interval contains 1 there is no measurable difference.
 * `ValidateJson=true` (Read report, request without / with Content-Length): vs the **default shipped formatter** (BDN Ratio) Small 1.21 ± 0.02 / 1.18 ± 0.02 and Large 1.61 ± 0.03 / 1.63 ± 0.08; vs explicit `ValidateJson=false` (ratio of means) Small +158.9 ns (1.22 ± 0.01) / +161.3 ns (1.21 ± 0.03) and Large +123.6 µs (1.60 ± 0.03) / +128.8 µs (1.65 ± 0.02). Allocation is identical.
-* Serializer-core changes in `23fc8cc` (SkipProperty rewrite, `JsonUtf8Builder.Append` resize): CuriousBenchmarks A/B shows no measurable difference in 11 of 12 rows (one row 2.8% slower, inside run-to-run noise: the two baseline runs differ by 5% on that row); the changed unknown-property path costs +3% (scalar) to +20% (nested object / escaped string) per unknown property, and master mis-skips escaped strings and arrays of objects. Details and caveats in REGRESSION.md Round 5.
+* Serializer-core change kept by this PR (`JsonUtf8Builder.Append` resize; `git diff master -- JsonSrcGen.Inputs` shows only `JsonUtf8Builder.cs`): CuriousBenchmarks A/B shows no measurable difference in 11 of 12 rows (one row 2.8% slower, inside run-to-run noise: the two baseline runs differ by 5% on that row), and on master a cold builder throws on long non-ASCII strings (an HTTP 500 through the output formatter), which the change fixes. The measured package also contained a `SkipProperty` rewrite that has since been removed from this PR (that benchmark never calls `SkipProperty`). Details and caveats in REGRESSION.md Round 5.
+* The `SkipProperty` correctness fix (unknown properties containing arrays or escaped quotes, see the "Security limitation" section of the repository README) and its benchmarks (former rounds 6 and 6b, and the `CorePaths` project) moved to a separate PR, [#77](https://github.com/trampster/JsonSrcGen/pull/77). This PR leaves `SkipProperty` as on master.
 
 ### 64 concurrent clients
 
@@ -54,13 +55,12 @@ Compared with the previous load run (`5053b63`), no row is directly comparable: 
 | Write | `ShippedFormatterWrite` | real `JsonSrcGenOutputFormatter.WriteAsync(OutputFormatterWriteContext)` vs hand variants vs STJ formatter |
 | Read (completed body) | `ShippedFormatterReadCompleted` | the shipped read's zero-copy branch vs copy path on identical bodies |
 | Kestrel | `Kestrel` | real Kestrel on 127.0.0.1 (HTTP/1.1), MVC echo controller, shared keep-alive `HttpClient` |
-| CorePaths | `CoreDeserialize`, `CoreSerialize`, `BuilderAppend` (separate project [CorePaths/](CorePaths/)) | direct `JsonConverter` / `JsonUtf8Builder` calls on the serializer-core code changed in `23fc8cc` (SkipProperty with unknown properties; `JsonUtf8Builder.Append` resize), A/B against the master generator |
 
 Run (BDN children need the same SDK/runtime as the parent; with the repo-local toolchain set `DOTNET_ROOT` and put it first on PATH):
 `dotnet run -c Release -- --filter "*Kestrel*"` (also `*ShippedFormatterRead.*`, `*ShippedFormatterWrite*`, `*MvcInput*` `*MvcOutput*`, `*TypeDispatch*`).
 `dotnet run -c Release -- --probe` runs a stopwatch-percentile diagnostic over sequential Kestrel round trips (large payload).
 All suites use `[MediumRunJob]` (2 launches x 15 iterations, 10 warm-ups). The project uses the working-tree generator (`../JsonSrcGen/JsonSrcGen.csproj`; override with `JsonSrcGenProjectPath`).
-Raw reports: [results/](results/). At `23fc8cc` the Kestrel class and both load tests were rerun; the Read, ReadCompleted, Write, MVC and TypeDispatch reports keep the commits stated under "Benchmark sessions". [REGRESSION.md](REGRESSION.md) and `results/regression/` hold the serializer regression evidence. `CorePaths` is built separately: `dotnet run -c Release --project CorePaths -- --filter "*"` (`--verify` prints a correctness table without timing; `-p:JsonSrcGenProjectPath=<other generator csproj>` or the environment variable of the same name selects the generator to compare).
+Raw reports: [results/](results/). At `23fc8cc` the Kestrel class and both load tests were rerun; the Read, ReadCompleted, Write, MVC and TypeDispatch reports keep the commits stated under "Benchmark sessions". [REGRESSION.md](REGRESSION.md) and `results/regression/` hold the serializer regression evidence.
 
 ## Environment
 
@@ -80,7 +80,7 @@ Payload: model `Item` {int, string (renamed on the wire with `[JsonName("item_na
 
 ### Machine contention (checked before and during each suite)
 
-**Round 5 (`23fc8cc`):** the same sampling was used for the Kestrel rerun (preflight 0 foreign, waited 0 min; 54 in-run samples, 0 with a foreign process) and before/after each load run (Windows and Linux/WSL2: foreign=False at START and END; the load tests were not sampled in between). Logs: [results/regression/round5/](results/regression/round5/). Process lists cannot see non-BDN load; during the later CorePaths runs the machine was visibly noisier (see REGRESSION.md Round 5).
+**Round 5 (`23fc8cc`):** the same sampling was used for the Kestrel rerun (preflight 0 foreign, waited 0 min; 54 in-run samples, 0 with a foreign process) and before/after each load run (Windows and Linux/WSL2: foreign=False at START and END; the load tests were not sampled in between). Logs: [results/regression/round5/](results/regression/round5/). Process lists cannot see non-BDN load; during the later builder micro-benchmark runs the machine was visibly noisier (see REGRESSION.md Round 5).
 
 For the earlier `a103398` suites (Kestrel, ShippedFormatterRead, ShippedFormatterReadCompleted, run back to back by one script) the process list was checked (Win32_Process command lines mentioning BenchmarkDotNet, `--benchmarkName`, `anonymousPipes`, `cb-paper`, `cb-head`, `Benchmarks.AspNetCore` or `Benchmarks.Serializers`, excluding the suite's own process tree) before each suite and every ~20 s during it: **0 foreign processes in the 3 preflight checks (no waiting) and in all 120 in-run samples**. The log is [results/regression/round4/contention-runlog-hf.txt](results/regression/round4/contention-runlog-hf.txt). This only detects other BenchmarkDotNet/CuriousBenchmarks processes: other agents' builds, browsers, antivirus, thermal/boost state and non-BDN load cannot be excluded, so the error bars are the real evidence of steadiness. The load/probe suites in the follow-up section above were checked only by a pre-flight check (no continuous sampling).
 
@@ -94,7 +94,6 @@ For the earlier `a103398` suites (Kestrel, ShippedFormatterRead, ShippedFormatte
 | ShippedFormatterReadCompleted | 02:40 | 4.4 min | none (preflight + 13 samples) |
 
 Older suites below (Write, MVC selection, TypeDispatch) are from earlier sessions (2026-11-28), with a before/after process-list check only; absolute numbers drifted by up to ~45% between identical-code sessions on this laptop (e.g. small read 604 vs 887 ns), so treat absolutes across sessions as +/-30% and compare only within one table.
-Setups verify behaviour first: every formatter returns the expected value / output; Kestrel hosts check formatter registration order, wire casing (JsonSrcGen keeps CLR names, MVC's STJ is camelCase; both honour `item_name`), that the shipped input formatter produced its own model-state error on malformed JSON, and call counts for the hand formatters.
 Setups verify behaviour first: every formatter returns the expected value / output; Kestrel hosts check formatter registration order, wire casing (JsonSrcGen keeps CLR names, MVC's STJ is camelCase; both honour `item_name`), that the shipped input formatter produced its own model-state error on malformed JSON, and call counts for the hand formatters.
 
 ## Read: real `JsonSrcGenInputFormatter` (MediumRun, one invocation)

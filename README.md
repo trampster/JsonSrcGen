@@ -38,6 +38,20 @@ The NuGet package exposes this property to the compiler. If you reference the ge
 
 `AddJsonSrcGen` adds each generated formatter once. In each formatter list (input and output), it inserts the generated formatter before the first existing formatter that lists `application/json`, including user-provided formatters, or appends it if none does. Register other formatters, including those from `AddNewtonsoftJson()` and XML formatters, first to establish their order. Repeated `AddJsonSrcGen(configure)` calls apply the callbacks in order to the same options instance. MVC’s default handling of `string` responses as `text/plain` and `null` responses as HTTP 204 No Content is unchanged. Registration also works with `AddMvcCore()`. It does not change Minimal API endpoints, which use System.Text.Json rather than MVC formatters.
 
+### Security limitation: unknown properties
+
+> **Do not use the JsonSrcGen formatters for untrusted input on models with security-sensitive properties (for example `Role`, `IsAdmin`, `OwnerId`, prices) until this is fixed.**
+
+When the converter skips a property that the model does not declare, it can misread where that property's value ends if the value contains an array (a comma inside `[...]`) or a string with an escaped quote (`\"`). The bytes that follow are then read as property names. A crafted but valid JSON body can therefore set properties it never names, or lose data:
+
+- `{"Name":"bob","tags":[0,"Role"],"x":"admin"}` binds `Role` to `"admin"` (System.Text.Json leaves `Role` null).
+- `{"Name":"root","children":[{"Name":"a"},{"Name":"b"}]}` makes the converter read `Name` as `"b"`; through MVC the formatter then sees leftover content and returns HTTP 400 for this valid body.
+- `{"Name":"bob","note":"\"","Role":"admin"}` loses `Role`.
+
+This affects all JsonSrcGen deserialization (`JsonConverter.FromJson` with string or UTF-8 input), not only MVC. `ValidateJson` does **not** mitigate it, because these bodies are valid JSON. Unknown values that are numbers, booleans, `null`, or strings and objects that contain no arrays, no escaped quotes and no unbalanced `{`/`}` inside strings are skipped correctly.
+
+The fix is in a separate pull request: [#77](https://github.com/trampster/JsonSrcGen/pull/77). Until it is released, use System.Text.Json for such models.
+
 ### Supported MVC root types
 
 The formatters use generated converters for known root types: `[Json]` classes and structs, and roots declared with `JsonList`, `JsonArray`, `JsonDictionary`, or `JsonValue`. A `Nullable<T>` root (`T?`) maps to the entry for its underlying type when `T` is a known struct. Readonly structs and abstract classes are output-only. For a concrete class to accept input, it needs an accessible parameterless constructor that is not marked `[Obsolete]`. A class with any `required` property or field (including inherited members) is also output-only unless that constructor has `[SetsRequiredMembers]`. `ref struct` types are excluded.
@@ -84,8 +98,9 @@ The MVC formatters use JsonSrcGen’s converters, which differ from MVC’s defa
 - An empty property name (`""`) is legal JSON, but some generated models cannot look it up and return HTTP 400. This also applies to those models inside collections.
 - By default, invalid UTF-8 in strings is replaced with U+FFFD rather than rejected. `ValidateJson` rejects invalid UTF-8 anywhere in the body.
 - By default the converter may accept invalid escapes such as `\x` in a string or a trailing comma in an array. `ValidateJson` rejects these.
+- Unknown properties are skipped, as in System.Text.Json, but an unknown value that contains an array or a string with an escaped quote can be misread: later bytes are read as property names, so a valid body can set properties it does not name, lose later properties, or (through MVC) be rejected with HTTP 400. `ValidateJson` does not change this. See [Security limitation: unknown properties](#security-limitation-unknown-properties).
 
-Enable `ValidateJson` to check JSON grammar and UTF-8 encoding on untrusted requests. Use System.Text.Json where you need its binding behavior.
+Enable `ValidateJson` to check JSON grammar and UTF-8 encoding on untrusted requests; it does not protect against the unknown-property limitation above. Use System.Text.Json where you need its binding behavior.
 
 ### Buffering and memory limits
 

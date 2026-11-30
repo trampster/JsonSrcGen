@@ -905,49 +905,31 @@ namespace JsonSrcGen
 
         public static ReadOnlySpan<char> SkipProperty(this ReadOnlySpan<char> json)
         {
-            int depth = 0;
+            int numberOfOpenBrackets = 0;
+
             bool inString = false;
 
             for (int index = 0; index < json.Length; index++)
             {
                 var character = json[index];
-                if (inString)
-                {
-                    if (character == '\\')
-                    {
-                        index++;
-                    }
-                    else if (character == '\"')
-                    {
-                        inString = false;
-                    }
-                    continue;
-                }
                 switch (character)
                 {
-                    case '\"':
-                        inString = true;
-                        break;
                     case '{':
-                    case '[':
-                        depth++;
-                        break;
-                    case ']':
-                        if (depth > 0)
-                        {
-                            depth--;
-                        }
+                        numberOfOpenBrackets++;
                         break;
                     case '}':
-                        if (depth == 0)
+                        if (numberOfOpenBrackets == 0)
                         {
                             //end of class that the property is in
                             return json.Slice(index);
                         }
-                        depth--;
+                        numberOfOpenBrackets--;
+                        break;
+                    case '\"':
+                        inString = !inString;
                         break;
                     case ',':
-                        if (depth == 0)
+                        if (numberOfOpenBrackets == 0 && !inString)
                         {
                             return json.Slice(index);
                         }

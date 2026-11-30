@@ -1,4 +1,4 @@
-> **Status:** rounds 1–3 below measured the earlier `1.1.1-pr50` package (generated converter and serializer core identical to master). The current branch also changes `JsonUtf8Builder.cs`; **[Round 4](#round-4-current-branch-1111-pr50b-vs-master) is the regression proof for the current branch.** **[Round 5](#round-5-serializer-core-changes-in-23fc8cc-skipproperty-and-jsonutf8builderappend) measures the serializer-core changes in `23fc8cc` (SkipProperty rewrite, `JsonUtf8Builder.Append` resize) against master, including a correctness comparison for unknown properties.**
+> **Status:** rounds 1–3 below measured the earlier `1.1.1-pr50` package (generated converter and serializer core identical to master). The current branch changes only `JsonUtf8Builder.cs` in the serializer core (`git diff master -- JsonSrcGen.Inputs`); **[Round 4](#round-4-current-branch-1111-pr50b-vs-master) and the CuriousBenchmarks A/B of [Round 5](#round-5-jsonutf8builderappend-resize-in-23fc8cc-vs-master) are the regression evidence for it.** Round 5 measured a package that also contained a `SkipProperty` rewrite; that change has been removed from this PR and moved to a separate PR (`fix/skipproperty-correctness`, link to be added), together with its benchmarks (former rounds 6 and 6b).
 
 # JsonSrcGen PR #50 — serialization/deserialization regression check
 
@@ -166,14 +166,15 @@ Only `JsonUtf8Builder.cs` differs; the generated `JsonConverter.cs` is byte-iden
 
 ---
 
-## Round 5: serializer-core changes in `23fc8cc` (SkipProperty and JsonUtf8Builder.Append) vs master
+## Round 5: `JsonUtf8Builder.Append` resize in `23fc8cc` vs master
 
-### What changed in the serializer core (all of it is injected into consumer assemblies)
-- **(a) `SkipProperty`** (`JsonUtf8SpanExtensions.cs` and `JsonSpanExtensions.cs`) was rewritten to skip exactly one JSON value: it now tracks `{`/`[` depth, and inside strings it honours backslash escapes. It runs **only when the generated converter meets an unknown property**. Known-property parsing does not call it.
-- **(b) `JsonUtf8Builder.Append(string)` and `Append(ReadOnlySpan<char>)`**: the resize-branch argument is now `Encoding.UTF8.GetByteCount(value)` (it was `value.Length`, and in round 4 `value.Length * 3`). Only the branch taken when the buffer is too small changed; the hot path is untouched. `AppendEscaped(string)` calls `Append(ReadOnlySpan<char>)`, so every string property serialized by the generated converter goes through the changed method.
+> **Scope note.** The package measured in this round (`1.1.1-pr50c`, packed from `23fc8cc`) contained two serializer-core changes: the `JsonUtf8Builder.Append` resize kept by this PR, and a `SkipProperty` rewrite that has since been **removed from this PR** and moved to a separate PR (`fix/skipproperty-correctness`, link to be added). This section keeps only the data that bears on the builder change. The CuriousBenchmarks A/B never meets an unknown property, so `SkipProperty` was not called in it. The `SkipProperty` micro-benchmarks (`CorePaths` `CoreDeserialize`, its correctness table, and the later rounds 6 and 6b) are documented in the separate PR; the `corepaths-*CoreDeserialize*` reports and `corepaths-verify-*.txt` still in `results/regression/round5/` are the raw record of that run only.
+
+### What changed in the serializer core (injected into consumer assemblies)
+- **`JsonUtf8Builder.Append(string)` and `Append(ReadOnlySpan<char>)`**: the resize-branch argument is now `Encoding.UTF8.GetByteCount(value)` (it was `value.Length`, and in round 4 `value.Length * 3`). Only the branch taken when the buffer is too small changed; the hot path is untouched. `AppendEscaped(string)` calls `Append(ReadOnlySpan<char>)`, so every string property serialized by the generated converter goes through the changed method.
 - The generated `JsonConverter` source is unchanged (hash below).
 
-All numbers in this round were produced on the tree at `23fc8cc` (the only uncommitted addition is the new `Benchmarks.AspNetCore/CorePaths` project) on the same laptop and toolchain as round 4 (BenchmarkDotNet 0.15.8, Windows 11 25H2, i9-13905H, .NET 10.0.15; SDK 11.0.100 for builds).
+All numbers in this round were produced on the tree at `23fc8cc` (the only uncommitted addition was the `CorePaths` micro-benchmark project, since removed with the `SkipProperty` work) on the same laptop and toolchain as round 4 (BenchmarkDotNet 0.15.8, Windows 11 25H2, i9-13905H, .NET 10.0.15; SDK 11.0.100 for builds).
 
 ### Part 1: CuriousBenchmarks A/B (same method as round 4)
 - Packages: `1.1.1-baseline` (master) and `1.1.1-pr50c` (packed from `23fc8cc` with `dotnet pack -c Release -p:PackageVersion=1.1.1-pr50c`, cwd = the feed directory with the `global.json` pinned to SDK 10.0.404; SDK 11 pack fails with MSB4018 as before).
@@ -211,69 +212,18 @@ Ratio = (mean of the two pr50c runs) / (mean of the two baseline runs), ± propa
 | Deserialization JsonSrcGenString N=100 | 11.18 µs ± 149.6 ns | 10.91 µs ± 319.9 ns | 11.10 µs ± 160.3 ns | 11.14 µs ± 188.5 ns | 0.990 ± 0.019 | 0.976 / 1.004 | no measurable difference | 9144 B (identical in all 4) |
 | Deserialization JsonSrcGenString N=1000 | 123.20 µs ± 1.91 µs | 121.71 µs ± 1.28 µs | 122.98 µs ± 1.54 µs | 120.76 µs ± 1.16 µs | 0.985 ± 0.012 | 0.988 / 0.982 | faster 1.5% | 92048 B (identical in all 4) |
 
-**Reading:** 11 of 12 rows show no measurable difference (ratios 0.985–1.010, allocations identical in all four runs for every row). One row, Deserialization JsonSrcGenByte N=1, is 1.028 ± 0.027 (just outside its interval): its two baseline runs differ from each other by 5% (110.4 vs 104.9 ns), the two pair ratios disagree (0.987 and 1.071), and the identical-source rows beside it (JsonSrcGenString N=1, 0.997) show nothing, so this is run-to-run noise rather than a measured effect; I cannot prove it from this data. This benchmark project never serializes a non-ASCII string or meets an unknown property, so by construction it exercises neither changed path; the A/B shows that the rest of the serializer core did not move.
+**Reading:** 11 of 12 rows show no measurable difference (ratios 0.985–1.010, allocations identical in all four runs for every row). One row, Deserialization JsonSrcGenByte N=1, is 1.028 ± 0.027 (just outside its interval): its two baseline runs differ from each other by 5% (110.4 vs 104.9 ns), the two pair ratios disagree (0.987 and 1.071), and the identical-source rows beside it (JsonSrcGenString N=1, 0.997) show nothing, so this is run-to-run noise rather than a measured effect; I cannot prove it from this data. This benchmark project never serializes a non-ASCII string or meets an unknown property, so by construction it exercises neither changed path in the measured package; the A/B shows that the rest of the serializer core did not move. The serialization rows are the ones that go through the changed `Append` methods (on their steady-state path).
 
-### Part 2: targeted micro-benchmarks of the changed paths (`Benchmarks.AspNetCore/CorePaths`)
-A separate small console project ([CorePaths/](CorePaths/)) calling the generated `JsonConverter` directly. It was built twice from a scratch copy of the same sources: once against the **master generator** (`JsonSrcGenProjectPath=C:\repos\.local\jsg50-master\JsonSrcGen\JsonSrcGen.csproj`) and once against the **branch generator** (`C:\repos\JsonSrcGen\JsonSrcGen\JsonSrcGen.csproj`). The environment variable is inherited by BenchmarkDotNet's rebuild, and the stack traces in the master run show `...jsg50-cp-master\...\JsonUtf8Builder.cs`, i.e. the generator under test.
-
-Classes (all `[MediumRunJob]`, `[MemoryDiagnoser]`):
-- `CoreDeserialize`: `FromJson` for UTF-8 and string input, Size = Small (1 object) / Large (array of 1000 objects, `List<Rec>`), JSON with only known properties (control) or with one extra property placed between `Id` and `Name`: **Scalar** `12345`; **EscapedString** `"he said \"hi, there\" {x} [y]"`; **IntArray** `[1,2,3,4,5]`; **ObjectArray** `[{"a":1,"b":"x"},{"a":2,"b":"y"}]`; **NestedObject** `{"a":{"b":[1,2]},"c":"d"}`.
-- `CoreSerialize`: `ToJsonUtf8` of a model with three long strings per object, ASCII vs Cyrillic (2 bytes per char), Small/Large. **`ToJsonUtf8_Steady`** is steady state (thread-static builder already grown). **`ToJsonUtf8_FirstCallOnFreshThread`** is the cold case: a new thread per operation so the thread-static builder starts at its initial 5-byte buffer (thread start/join, about 1.4 ms of the ~1.5 ms Small figure, is included identically in both variants, so only the ratio and the throws/doesn't-throw outcome are meaningful there).
-- `BuilderAppend`: the changed method itself. `Cold_AppendString` / `Cold_AppendSpan` create a new `JsonUtf8Builder` per operation (possible because the builder is a public injected type); `Warm_AppendString` reuses a primed builder.
-- Sizes: Small = 1 string / 1 object, Large = 1000.
-
-Runs: MediumRun, interleaved master, branch, master, branch (R1..R4), 2026-11-29. The full class set took 04:37–08:22 local (48, 71, 46 and 60 min per run); because the Cyrillic steady-state cases cannot run on master with a cold builder (below), they were repeated after priming the builder with ASCII (batch `cpb`, 08:24–09:04); the Steady serialize cases were then repeated twice more (`cpc`: master, branch, master, branch, 09:04–09:25; `cpd`: reversed order branch, master, branch, master, 09:25–09:45) because the first repeats were noisy. Raw reports: `results/regression/round5/corepaths-*`.
-
-#### Contention during Part 2
-Same sampling as Part 1 (also matching `CorePaths`). Preflight: 0 foreign processes before each of the 16 runs (no waiting). In-run samples: 893 in total (660 + 118 + 57 + 58); 7 of them listed one process, and in all 7 it was this suite's own BenchmarkDotNet child (`dotnet CorePaths-MediumRun-1.dll --anonymousPipes ...`), which the process-tree walk missed when the child was spawned between two enumerations; none named a `cb-paper`/`cb-head`/other-suite process. So no other BenchmarkDotNet process was seen, but as the steady-state repeats show, the machine had substantial non-BDN load for part of the session (the same master code ran 2x slower in batch `cpd`), which this check cannot see. Logs: `results/regression/round5/contention-corepaths-*.txt`.
-
-#### Correctness per variant (`CorePaths.exe --verify`; known fields must equal the expected values after skipping the unknown property)
-Master generator:
-```
-== Deserialize correctness (known fields must equal expected after skipping the unknown property) ==
-Small_1     None_Control   utf8: OK   string: OK
-Small_1     Scalar         utf8: OK   string: OK
-Small_1     EscapedString  utf8: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)   string: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)
-Small_1     IntArray       utf8: OK   string: OK
-Small_1     ObjectArray    utf8: WRONG (item 0: Id=0 Name=null Price=0 Active=False)   string: WRONG (item 0: Id=0 Name=null Price=0 Active=False)
-Small_1     NestedObject   utf8: OK   string: OK
-Large_1000  None_Control   utf8: OK   string: OK
-Large_1000  Scalar         utf8: OK   string: OK
-Large_1000  EscapedString  utf8: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)   string: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)
-Large_1000  IntArray       utf8: OK   string: OK
-Large_1000  ObjectArray    utf8: WRONG (count 1 != 1000)   string: WRONG (count 1 != 1000)
-Large_1000  NestedObject   utf8: OK   string: OK
-== ToJsonUtf8 round-trip (UTF-8 bytes decode to the same strings) ==
-Ascii: OK (248451 bytes)
-Cyrillic: OK (408451 bytes)
-```
-Branch generator:
-```
-== Deserialize correctness (known fields must equal expected after skipping the unknown property) ==
-Small_1     None_Control   utf8: OK   string: OK
-Small_1     Scalar         utf8: OK   string: OK
-Small_1     EscapedString  utf8: OK   string: OK
-Small_1     IntArray       utf8: OK   string: OK
-Small_1     ObjectArray    utf8: OK   string: OK
-Small_1     NestedObject   utf8: OK   string: OK
-Large_1000  None_Control   utf8: OK   string: OK
-Large_1000  Scalar         utf8: OK   string: OK
-Large_1000  EscapedString  utf8: OK   string: OK
-Large_1000  IntArray       utf8: OK   string: OK
-Large_1000  ObjectArray    utf8: OK   string: OK
-Large_1000  NestedObject   utf8: OK   string: OK
-== ToJsonUtf8 round-trip (UTF-8 bytes decode to the same strings) ==
-Ascii: OK (248451 bytes)
-Cyrillic: OK (408451 bytes)
-```
-- **EscapedString and ObjectArray are wrong on master**, for both UTF-8 and string input: `Name` is lost (null, and for ObjectArray `Price`/`Active` too), and for the Large ObjectArray input master returns **1 element instead of 1000** (the array of objects ends the parse early). Each of these also allocates less on master (0 B vs 48 B / 112,520 B), because it does less work on wrong results; their timings are **not like-for-like**.
-- Master happens to give correct known fields for the Scalar, IntArray and NestedObject cases here (for IntArray the fragments left after the first comma are consumed as junk properties); the branch gives correct results for all 12 cases, in both input types.
-- The master "ToJsonUtf8 round-trip OK" line for Cyrillic is order luck: `--verify` serializes ASCII first, which grows the thread-static builder, so the later Cyrillic call never starts from a small buffer. A cold builder on master throws, see next.
+### Part 2: builder micro-benchmarks (`BuilderAppend`, `CoreSerialize`)
+These came from the `CorePaths` console project (removed from this branch with the `SkipProperty` work), built once against the **master generator** and once against the **branch generator** and run interleaved master, branch, master, branch (MediumRun). Only the builder classes are summarised here:
+- `BuilderAppend`: the changed method itself. `Cold_AppendString` / `Cold_AppendSpan` create a new `JsonUtf8Builder` per operation; `Warm_AppendString` reuses a primed builder.
+- `CoreSerialize`: `ToJsonUtf8` of a model with three long strings per object, ASCII vs Cyrillic (2 bytes per char). `ToJsonUtf8_Steady` is steady state (thread-static builder already grown); `ToJsonUtf8_FirstCallOnFreshThread` starts a new thread per operation so the builder starts at its initial 5-byte buffer (thread start/join dominates the timing, so only the ratio and the throws/doesn't-throw outcome are meaningful).
+- Sizes: Small = 1 string / 1 object, Large = 1000. Raw reports: `results/regression/round5/corepaths-*-BuilderAppend-*` and `corepaths-*-CoreSerialize-*` (batches `cp`, `cpb`, `cpc`, `cpd`); contention logs `results/regression/round5/contention-corepaths-*.txt` (0 foreign BenchmarkDotNet processes at every preflight; the machine had non-BDN load for part of the session, see the noise check).
 
 #### The cold-builder failure on master (the bug fixed by the builder change)
 On master, the first long non-ASCII string appended to a small (cold) builder throws: `System.ArgumentException: The output byte buffer is too small to contain the encoded data, encoding codepage '65001' ... (Parameter 'bytes')` from `JsonUtf8Builder.Append(ReadOnlySpan<char>)` via `AppendEscaped(String)` and the generated `ToJson(TextRec, JsonUtf8Builder)`. In the benchmark this made **every Cyrillic cold case unmeasurable on master** (`BuilderAppend.Cold_*`, `CoreSerialize.ToJsonUtf8_FirstCallOnFreshThread`; "NA (throws)" below, in all runs) while the branch completes them (Cyrillic Small 3,744 B, Large 200,410 B allocated by the builder alone). This is a correctness fix, not a performance change; the cold ASCII cases work on both.
 
-#### Results
+#### Results (builder rows)
 Ratio = (mean of the two branch runs) / (mean of the two master runs), ± propagated error. "source" says whether the row comes from the full interleaved run (`full`) or from the repeat after priming the builder (`rerun`). Rows where master gives wrong results or throws are marked in the verdict column; their ratios are not a performance comparison.
 
 | Class | Method | Size | Extra/Text | R1 master | R2 branch | R3 master | R4 branch | ratio branch/master | pair R2/R1 / R4/R3 | verdict | Allocated master / branch | source |
@@ -290,30 +240,6 @@ Ratio = (mean of the two branch runs) / (mean of the two master runs), ± propag
 | BuilderAppend | Cold_AppendString | Large_1000 | Cyrillic | NA (throws) | 129.32 µs ± 1.48 µs | NA (throws) | 127.38 µs ± 1.65 µs | n/a | n/a | master throws ArgumentException; branch works | NA / 200410 B | full |
 | BuilderAppend | Cold_AppendSpan | Large_1000 | Cyrillic | NA (throws) | 131.04 µs ± 1.31 µs | NA (throws) | 128.93 µs ± 1.94 µs | n/a | n/a | master throws ArgumentException; branch works | NA / 200410 B | full |
 | BuilderAppend | Warm_AppendString | Large_1000 | Cyrillic | 48.66 µs ± 639.4 ns | 48.63 µs ± 593.1 ns | 54.13 µs ± 2.60 µs | 53.41 µs ± 4.60 µs | 0.993 ± 0.052 | 0.999 / 0.987 | no measurable difference | 0 B / 0 B | rerun |
-| CoreDeserialize | Utf8 | Small_1 | None_Control | 94.4 ns ± 1.2 ns | 96.7 ns ± 2.4 ns | 94.7 ns ± 0.7 ns | 95.5 ns ± 1.6 ns | 1.017 ± 0.017 | 1.025 / 1.009 | no measurable difference | 48 B / 48 B | full |
-| CoreDeserialize | String | Small_1 | None_Control | 91.8 ns ± 2.8 ns | 87.7 ns ± 1.9 ns | 89.3 ns ± 1.3 ns | 91.5 ns ± 2.3 ns | 0.989 ± 0.024 | 0.955 / 1.024 | no measurable difference | 48 B / 48 B | full |
-| CoreDeserialize | Utf8 | Small_1 | Scalar | 108.3 ns ± 1.3 ns | 110.6 ns ± 4.7 ns | 106.8 ns ± 2.0 ns | 111.2 ns ± 2.8 ns | 1.031 ± 0.028 | 1.021 / 1.041 | slower 3.1% | 48 B / 48 B | full |
-| CoreDeserialize | String | Small_1 | Scalar | 106.8 ns ± 3.7 ns | 108.4 ns ± 2.0 ns | 103.8 ns ± 1.9 ns | 107.9 ns ± 3.1 ns | 1.027 ± 0.027 | 1.015 / 1.039 | slower 2.7% | 48 B / 48 B | full |
-| CoreDeserialize | Utf8 | Small_1 | EscapedString | 111.8 ns ± 2.7 ns | 132.7 ns ± 0.9 ns | 106.3 ns ± 0.9 ns | 132.4 ns ± 1.5 ns | 1.216 ± 0.018 | 1.187 / 1.246 | slower 21.6% | 0 B / 48 B | full |
-| CoreDeserialize | String | Small_1 | EscapedString | 116.6 ns ± 4.5 ns | 129.1 ns ± 1.4 ns | 114.2 ns ± 2.6 ns | 136.4 ns ± 12.1 ns | 1.151 ± 0.059 | 1.107 / 1.195 | slower 15.1% | 0 B / 48 B | full |
-| CoreDeserialize | Utf8 | Small_1 | IntArray | 113.3 ns ± 2.0 ns | 118.6 ns ± 2.9 ns | 113.8 ns ± 0.9 ns | 120.9 ns ± 2.2 ns | 1.054 ± 0.019 | 1.046 / 1.062 | slower 5.4% | 48 B / 48 B | full |
-| CoreDeserialize | String | Small_1 | IntArray | 113.6 ns ± 1.3 ns | 117.7 ns ± 1.6 ns | 115.5 ns ± 4.8 ns | 115.5 ns ± 3.5 ns | 1.018 ± 0.028 | 1.036 / 1.000 | no measurable difference | 48 B / 48 B | full |
-| CoreDeserialize | Utf8 | Small_1 | ObjectArray | 66.7 ns ± 1.6 ns | 166.0 ns ± 1.2 ns | 60.6 ns ± 1.0 ns | 161.9 ns ± 3.0 ns | 2.575 ± 0.046 | 2.487 / 2.671 | slower 157.5% | 0 B / 48 B | full |
-| CoreDeserialize | String | Small_1 | ObjectArray | 62.9 ns ± 1.5 ns | 161.5 ns ± 3.9 ns | 65.2 ns ± 2.4 ns | 162.8 ns ± 2.5 ns | 2.530 ± 0.066 | 2.566 / 2.496 | slower 153.0% | 0 B / 48 B | full |
-| CoreDeserialize | Utf8 | Small_1 | NestedObject | 132.7 ns ± 1.5 ns | 139.1 ns ± 2.8 ns | 130.3 ns ± 3.5 ns | 150.2 ns ± 1.8 ns | 1.100 ± 0.020 | 1.049 / 1.152 | slower 10.0% | 48 B / 48 B | full |
-| CoreDeserialize | String | Small_1 | NestedObject | 130.4 ns ± 1.1 ns | 144.0 ns ± 3.9 ns | 128.9 ns ± 1.5 ns | 147.7 ns ± 4.3 ns | 1.125 ± 0.024 | 1.104 / 1.146 | slower 12.5% | 48 B / 48 B | full |
-| CoreDeserialize | Utf8 | Large_1000 | None_Control | 120.67 µs ± 6.62 µs | 121.42 µs ± 2.96 µs | 121.67 µs ± 1.15 µs | 124.07 µs ± 4.08 µs | 1.013 ± 0.035 | 1.006 / 1.020 | no measurable difference | 112520 B / 112520 B | full |
-| CoreDeserialize | String | Large_1000 | None_Control | 116.65 µs ± 4.18 µs | 117.55 µs ± 1.69 µs | 116.51 µs ± 1.41 µs | 115.60 µs ± 3.62 µs | 1.000 ± 0.026 | 1.008 / 0.992 | no measurable difference | 112520 B / 112520 B | full |
-| CoreDeserialize | Utf8 | Large_1000 | Scalar | 136.37 µs ± 2.00 µs | 141.41 µs ± 5.30 µs | 135.60 µs ± 3.34 µs | 140.70 µs ± 3.69 µs | 1.037 ± 0.028 | 1.037 / 1.038 | slower 3.7% | 112520 B / 112520 B | full |
-| CoreDeserialize | String | Large_1000 | Scalar | 131.73 µs ± 2.15 µs | 135.22 µs ± 1.53 µs | 130.34 µs ± 1.23 µs | 136.66 µs ± 2.96 µs | 1.037 ± 0.016 | 1.026 / 1.048 | slower 3.7% | 112520 B / 112520 B | full |
-| CoreDeserialize | Utf8 | Large_1000 | EscapedString | 130.61 µs ± 4.40 µs | 158.86 µs ± 6.58 µs | 133.94 µs ± 4.05 µs | 160.62 µs ± 4.40 µs | 1.208 ± 0.041 | 1.216 / 1.199 | slower 20.8% | 56600 B / 112520 B | full |
-| CoreDeserialize | String | Large_1000 | EscapedString | 135.67 µs ± 3.70 µs | 145.29 µs ± 2.05 µs | 131.90 µs ± 3.81 µs | 149.89 µs ± 2.31 µs | 1.103 ± 0.025 | 1.071 / 1.136 | slower 10.3% | 56600 B / 112520 B | full |
-| CoreDeserialize | Utf8 | Large_1000 | IntArray | 143.97 µs ± 1.54 µs | 145.43 µs ± 1.81 µs | 138.69 µs ± 4.84 µs | 149.30 µs ± 3.44 µs | 1.043 ± 0.023 | 1.010 / 1.077 | slower 4.3% | 112520 B / 112520 B | full |
-| CoreDeserialize | String | Large_1000 | IntArray | 132.94 µs ± 844.4 ns | 134.18 µs ± 1.77 µs | 130.52 µs ± 1.80 µs | 161.13 µs ± 15.91 µs | 1.121 ± 0.061 | 1.009 / 1.235 | slower 12.1% | 112520 B / 112520 B | full |
-| CoreDeserialize | Utf8 | Large_1000 | ObjectArray | 98.0 ns ± 1.5 ns | 180.46 µs ± 3.10 µs | 96.7 ns ± 1.6 ns | 224.00 µs ± 21.03 µs | 2077.282 ± 111.653 | 1841.465 / 2316.244 | slower 207628.2% | 128 B / 112520 B | full |
-| CoreDeserialize | String | Large_1000 | ObjectArray | 104.3 ns ± 1.8 ns | 181.42 µs ± 2.45 µs | 102.0 ns ± 1.9 ns | 183.38 µs ± 17.91 µs | 1768.442 ± 90.403 | 1740.193 / 1797.305 | slower 176744.2% | 128 B / 112520 B | full |
-| CoreDeserialize | Utf8 | Large_1000 | NestedObject | 153.91 µs ± 2.18 µs | 168.97 µs ± 2.40 µs | 151.82 µs ± 2.59 µs | 189.44 µs ± 15.79 µs | 1.172 ± 0.054 | 1.098 / 1.248 | slower 17.2% | 112520 B / 112520 B | full |
-| CoreDeserialize | String | Large_1000 | NestedObject | 149.34 µs ± 3.21 µs | 162.37 µs ± 3.97 µs | 149.88 µs ± 3.71 µs | 201.68 µs ± 23.24 µs | 1.217 ± 0.081 | 1.087 / 1.346 | slower 21.7% | 112520 B / 112520 B | full |
 | CoreSerialize | ToJsonUtf8_Steady | Small_1 | Ascii | 203.3 ns ± 2.2 ns | 202.0 ns ± 2.5 ns | 205.8 ns ± 4.1 ns | 223.0 ns ± 15.3 ns | 1.039 ± 0.040 | 0.994 / 1.084 | no measurable difference | 0 B / 0 B | rerun |
 | CoreSerialize | ToJsonUtf8_FirstCallOnFreshThread | Small_1 | Ascii | 1.544 ms ± 93.81 µs | 1.565 ms ± 63.85 µs | 1.371 ms ± 51.37 µs | 521.84 µs ± 188.55 µs | 0.716 ± 0.073 | 1.013 / 0.381 | faster 28.4% | 5080 B / 5080 B | full |
 | CoreSerialize | ToJsonUtf8_Steady | Small_1 | Cyrillic | 330.6 ns ± 3.3 ns | 329.4 ns ± 2.8 ns | 330.9 ns ± 4.8 ns | 338.8 ns ± 17.7 ns | 1.010 ± 0.029 | 0.996 / 1.024 | no measurable difference | 0 B / 0 B | rerun |
@@ -335,17 +261,15 @@ These cases never reach the changed code in steady state (the resize branch is n
 
 The spread is machine noise, not an effect of the change: the same master code measured 203 ns in batch cpb, 211–221 ns in cpc and 274–423 ns in cpd (Small / Ascii), the branch moved similarly, and the sign of the ratio flips with run order (the second-run position was slower in cpc and in the early part of cpd). Batches cpc and cpd were run while the machine was visibly busier than during the A/B runs (BDN errors of 10–25% on single rows). I could **not** obtain a quiet-machine steady-state measurement in this session, so for steady-state serialization the honest statement is: no regression is demonstrated, and the data cannot bound a real effect tighter than about ±20%. The structural argument (identical steady-state source and allocation) is what supports "no change", not these timings.
 
-#### Findings
-- **Known properties only (control):** no measurable difference on all four control rows (Small 1.017 ± 0.017 and 0.989 ± 0.024; Large 1.013 ± 0.035 and 1.000 ± 0.026; identical allocations 48 B / 112,520 B). The rewritten SkipProperty is not called here, as expected.
-- **Unknown property, scalar:** 1.027–1.037 (about +2 to +5 ns per unknown scalar on Small, +3.5 to +6 µs per 1000 objects), outside the error bars in all four rows. This is the per-character cost of the new in-string/escape checks on the unknown path. It applies only to requests that carry unknown properties.
-- **Unknown property, IntArray:** 1.054 ± 0.019 / 1.018 ± 0.028 (Small utf8 / string), 1.043 ± 0.023 / 1.121 ± 0.061 (Large; the string row's last run had a ±10% error). Master happened to be correct here, so this is a like-for-like cost of about +4 to +7 ns (Small) per unknown array of 5 ints.
-- **Unknown property, NestedObject:** 1.100 ± 0.020 / 1.125 ± 0.024 (Small), 1.172 ± 0.054 / 1.217 ± 0.081 (Large; one run was noisy). Also like-for-like (master correct, same allocation).
-- **EscapedString / ObjectArray:** branch is 1.15–1.22x slower (Small) and 1.10–1.21x (Large) for EscapedString, and ~2.5x (Small) for ObjectArray, but master is **wrong** there (loses data; Large ObjectArray returns 1 of 1000 objects in about 100 ns), so these are the cost of being correct, not a regression.
+#### Findings (builder)
 - **Builder, ASCII and warm paths:** BuilderAppend Cold ASCII 0.992–1.015 (no measurable difference, 3,704 B / 118,520 B in both); Warm (steady) ASCII/Cyrillic 0.82 ± 0.11 for Small ASCII (≈13 ns in the branch, 14–18 ns on master, error ±4 ns in one master run) and 0.993–1.039 elsewhere: no measurable difference or noise-level. Cold Cyrillic: master throws, branch works.
 - **Cold first call on a fresh thread, ASCII:** 0.716 ± 0.073 (Small, driven by one run: 521.8 µs ± 188.6 µs vs ~1.4–1.6 ms in the others, i.e. thread start jitter) and 0.992 ± 0.096 (Large); allocation identical (5,080 B / 520,423 B).
 
-### Verdict (Round 5)
-- Part 1: the CuriousBenchmarks A/B shows no measurable difference in 11 of 12 rows; the 12th (1.028 ± 0.027) is within observed run-to-run noise. Allocations are identical in every row. The emitted generated source differs only in `JsonUtf8Builder.cs`, `JsonUtf8SpanExtensions.cs`, `JsonSpanExtensions.cs`; the generated converter is byte-identical.
-- Part 2: no regression for requests with only known properties. The changed paths cost something only for **unknown properties** (+3% scalar, +2–12% int array, +10–22% nested object per unknown property, roughly +2 to +20 ns each on Small) and in return are **correct** where master was not (escaped strings, arrays of objects: data loss on master). The builder change is not measurably different when the builder is warm and fixes an `ArgumentException` on a cold builder with multibyte strings.
+### Verdict (Round 5, builder change)
+- Part 1: the CuriousBenchmarks A/B shows no measurable difference in 11 of 12 rows; the 12th (1.028 ± 0.027) is within observed run-to-run noise. Allocations are identical in every row. The generated converter is byte-identical. (The measured package also differed in `JsonUtf8SpanExtensions.cs` and `JsonSpanExtensions.cs`, the removed `SkipProperty` change; this benchmark never calls `SkipProperty`.)
+- Part 2: the builder change is not measurably different when the builder is warm and fixes an `ArgumentException` on a cold builder with multibyte strings (through the MVC output formatter this was an HTTP 500 for ordinary non-ASCII responses).
 - Not established: a tight bound on the steady-state `ToJsonUtf8` timings in this session (see the noise paragraph above); the structural argument (unchanged source and zero allocation on that path) is the evidence there.
 
+## `SkipProperty` (moved to a separate PR)
+
+The `SkipProperty` correctness fix (unknown properties whose values contain arrays or escaped quotes; see the "Security limitation" section of the repository README) and its benchmarks (former rounds 5 Part 2 `CoreDeserialize`, 6 and 6b) moved to a separate PR, [#77](https://github.com/trampster/JsonSrcGen/pull/77). A correct `SkipProperty` costs time on some unknown-property shapes (for example large unknown int arrays with string input, where master stops early at the first comma), so it is measured and reviewed on its own. This PR leaves `SkipProperty` exactly as on master.

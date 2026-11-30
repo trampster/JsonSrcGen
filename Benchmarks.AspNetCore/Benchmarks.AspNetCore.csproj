@@ -11,13 +11,6 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<!-- separate console project (A/B against the master generator) -->
-		<Compile Remove="CorePaths\**" />
-		<None Remove="CorePaths\**" />
-		<EmbeddedResource Remove="CorePaths\**" />
-	</ItemGroup>
-
-	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
 	</ItemGroup>
