@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -26,6 +27,20 @@ namespace AspNetCoreTests
     public class DoubleHolderController : ControllerBase
     {
         [HttpPost] public DoubleHolder Echo(DoubleHolder value) => value;
+    }
+
+    [Json]
+    public class IntHolder
+    {
+        public int I { get; set; }
+        public List<int> LI { get; set; } = new List<int>();
+    }
+
+    [ApiController]
+    [Route("api/intholder")]
+    public class IntHolderController : ControllerBase
+    {
+        [HttpPost] public IntHolder Echo(IntHolder value) => value;
     }
 
     // These tests record existing converter behavior, not intended JSON semantics.
@@ -157,6 +172,26 @@ namespace AspNetCoreTests
 
             var permissive = await Post(route, json, false);
             Assert.That(permissive.Status, Is.EqualTo(HttpStatusCode.OK), permissive.Body);
+
+            var validated = await Post(route, json, true);
+            Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.BadRequest), validated.Body);
+        }
+
+        // Pre-existing converter behaviour: a non-numeric byte in an integer position is bound as a computed value
+        // (byte - '0', so 'x' becomes 72) instead of failing. ValidateJson rejects these bodies.
+        [TestCase("/api/value-roots/int-list", """[x]""", "[72]")]
+        [TestCase("/api/value-roots/int-list", """[1,x]""", "[1,72]")]
+        [TestCase("/api/intholder", """{"LI":[1,x,3]}""", """{"I":0,"LI":[1,72,3]}""")]
+        // A trailing comma in an object is accepted too (arrays: see InvalidGrammar_AcceptedByDefaultButRejectedByValidation).
+        [TestCase("/api/intholder", """{"I":1,}""", """{"I":1,"LI":[]}""")]
+        public async Task IntegerPosition_NonNumericBytesAndTrailingObjectComma_BindByDefault_ValidationRejectsThem(string route, string json, string expected)
+        {
+            var baseline = await Post(route, json, null);
+            Assert.That(baseline.Status, Is.EqualTo(HttpStatusCode.BadRequest), baseline.Body);
+
+            var permissive = await Post(route, json, false);
+            Assert.That(permissive.Status, Is.EqualTo(HttpStatusCode.OK), permissive.Body);
+            Assert.That(permissive.Body, Is.EqualTo(expected));
 
             var validated = await Post(route, json, true);
             Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.BadRequest), validated.Body);

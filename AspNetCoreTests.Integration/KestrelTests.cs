@@ -65,7 +65,8 @@ namespace AspNetCoreTests.Integration
             => SerializeToStreamAsync(stream, context);
     }
 
-    [TestFixture]
+    // NonParallelizable: the allocation-bound tests use process-wide GC.GetTotalAllocatedBytes, so no other fixture may allocate while they measure.
+    [TestFixture, NonParallelizable]
     public class KestrelTests
     {
         WebApplication _app = null!;
@@ -231,6 +232,7 @@ namespace AspNetCoreTests.Integration
         // 500 MB and deliver ~64 KB. A server that pre-sized its buffer to the declared length would allocate >= 500 MB each.
         const int HugeRounds = 10;
         const long HugeDeclared = 500L * 1024 * 1024;
+        // Process-wide GC.GetTotalAllocatedBytes (hence the NonParallelizable fixture); the reported bytes/request are far below this bound (see the test output).
         const long PerRequestAllocationBound = 1024 * 1024; // 1 MB per request, client + server combined
 
         [TestCase(1)]

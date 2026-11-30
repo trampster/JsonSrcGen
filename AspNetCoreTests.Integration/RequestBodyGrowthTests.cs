@@ -23,7 +23,9 @@ namespace AspNetCoreTests.Integration
     // compressed length, and middleware can replace Request.Body. The input formatter must treat the declared length as a
     // size hint only and keep growing its buffer geometrically; growing to exactly the received length on each read once the
     // declared length is exceeded is quadratic (an 8.5 MB decompressed body used to allocate about 8.7 GB).
-    [TestFixture]
+    // NonParallelizable: the allocation measurements use process-wide GC.GetTotalAllocatedBytes, so no other fixture may allocate while they run.
+    // Margin: the observed allocation is about 6x the body (see the TestContext output) against the 10x bound (AllocationFactorBound), so unrelated background allocation does not threaten the bound.
+    [TestFixture, NonParallelizable]
     public class RequestBodyGrowthTests
     {
         WebApplication _app = null!;

@@ -52,9 +52,20 @@ namespace JsonSrcGen
             {
                 var mediaTypes = formatters[i] is global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatter input ? input.SupportedMediaTypes
                     : (formatters[i] as global::Microsoft.AspNetCore.Mvc.Formatters.OutputFormatter)?.SupportedMediaTypes;
-                if (mediaTypes != null && global::System.Linq.Enumerable.Contains(mediaTypes, "application/json", global::System.StringComparer.OrdinalIgnoreCase)) break;
+                if (mediaTypes != null && ContainsApplicationJson(mediaTypes)) break;
             }
             formatters.Insert(i, formatter);
+        }
+
+        // Matches "application/json" with or without parameters (for example "application/json; charset=utf-8").
+        static bool ContainsApplicationJson(global::System.Collections.Generic.IEnumerable<string> mediaTypes)
+        {
+            foreach (var mediaType in mediaTypes)
+            {
+                if (global::Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(mediaType, out var parsed)
+                    && global::System.StringComparer.OrdinalIgnoreCase.Equals(parsed.MediaType.Value, "application/json")) return true;
+            }
+            return false;
         }
     }
 
@@ -432,7 +443,8 @@ namespace JsonSrcGen
         }
 
         // Converter spans point into a thread-static builder. Copy them before the first await.
-        // Leave Content-Length unset: large responses stalled on Windows loopback (Benchmarks.AspNetCore/README.md, Kestrel suite).
+        // Content-Length is deliberately left unset. The paired Kestrel evidence (Benchmarks.AspNetCore/README.md, C_CL vs C_PIPE) shows that setting it
+        // costs about 11% concurrent throughput on large bodies, and sequential runs differ by 0-3.5%, within noise.
         static void Write(global::Microsoft.AspNetCore.Http.HttpResponse response, global::System.ReadOnlySpan<byte> json)
         {
             response.BodyWriter.Write(json);

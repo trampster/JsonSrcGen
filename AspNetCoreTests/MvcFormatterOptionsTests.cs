@@ -157,6 +157,35 @@ namespace AspNetCoreTests
             Assert.That(options.OutputFormatters[1], Is.InstanceOf<CustomJsonOutput>());
         }
 
+        sealed class CustomJsonCharsetInput : InputFormatter
+        {
+            public CustomJsonCharsetInput() => SupportedMediaTypes.Add("application/json; charset=utf-8");
+            public override Task<InputFormatterResult> ReadRequestBodyAsync(InputFormatterContext context) => throw new NotSupportedException();
+        }
+
+        sealed class CustomJsonCharsetOutput : OutputFormatter
+        {
+            public CustomJsonCharsetOutput() => SupportedMediaTypes.Add("application/json; charset=utf-8");
+            public override Task WriteResponseBodyAsync(OutputFormatterWriteContext context) => throw new NotSupportedException();
+        }
+
+        [Test]
+        public async Task Registration_PrecedesCustomJsonFormatterListingMediaTypeWithParameters()
+        {
+            await using var s = await Start(b => b.AddMvcOptions(o =>
+            {
+                o.InputFormatters.Insert(0, new CustomJsonCharsetInput());
+                o.OutputFormatters.Insert(0, new CustomJsonCharsetOutput());
+            }).AddJsonSrcGen());
+            var options = s.Host.Services.GetRequiredService<IOptions<MvcOptions>>().Value;
+            int input = options.InputFormatters.ToList().FindIndex(f => f is JsonSrcGenInputFormatter);
+            int customInput = options.InputFormatters.ToList().FindIndex(f => f is CustomJsonCharsetInput);
+            Assert.That(input, Is.EqualTo(customInput - 1).And.GreaterThanOrEqualTo(0));
+            int output = options.OutputFormatters.ToList().FindIndex(f => f is JsonSrcGenOutputFormatter);
+            int customOutput = options.OutputFormatters.ToList().FindIndex(f => f is CustomJsonCharsetOutput);
+            Assert.That(output, Is.EqualTo(customOutput - 1).And.GreaterThanOrEqualTo(0));
+        }
+
         [Test]
         public void GeneratedFormatterTypes_AreInternal_WithBothConstructors()
         {
