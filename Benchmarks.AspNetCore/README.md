@@ -21,6 +21,7 @@ Every report states the commit it was produced at. Within one table all rows com
 | ShippedFormatterRead (24 cases) | 2026-11-29 03:00–03:18 | working tree on top of `1924298`; those fixes were committed one minute later as `93cf290`. **Not rerun at `23fc8cc`** (the fifth-review changes are not in this report). |
 | ShippedFormatterReadCompleted (4 cases) | 2026-11-29 02:35–02:40 | working tree on top of `a103398`, committed as `1924298`. Not rerun. |
 | Write, MVC selection, TypeDispatch, Content-Length probes | 2026-11-28 19:50–22:22 (probes 2026-11-29 00:38) | working trees between `d188491` and `bc4d7dc` (probes: before `5053b63`). Not rerun; absolute numbers are from earlier sessions. |
+| GuidSerialize (master vs branch, 6 interleaved runs) | 2026-11-30 05:33–05:50 | working tree on top of `490390e` (Guid hex table fix); see [Round 8 in REGRESSION.md](REGRESSION.md#round-8-guid-hex-table-fix) |
 | Serializer-core `JsonUtf8Builder.Append` resize (CuriousBenchmarks A/B, builder micro-benchmarks) | 2026-11-29 03:40–09:45 | `23fc8cc` (the measured package also contained the `SkipProperty` rewrite, since removed from this PR); see [Round 5 in REGRESSION.md](REGRESSION.md#round-5-jsonutf8builderappend-resize-in-23fc8cc-vs-master) |
 
 Headline (ratios vs the comparison named, ± propagated 99.9% error; Kestrel and load numbers are from `23fc8cc`, Read numbers from the earlier tree above):
@@ -60,6 +61,7 @@ Run (BDN children need the same SDK/runtime as the parent; with the repo-local t
 `dotnet run -c Release -- --filter "*Kestrel*"` (also `*ShippedFormatterRead.*`, `*ShippedFormatterWrite*`, `*MvcInput*` `*MvcOutput*`, `*TypeDispatch*`).
 `dotnet run -c Release -- --probe` runs a stopwatch-percentile diagnostic over sequential Kestrel round trips (large payload).
 All suites use `[MediumRunJob]` (2 launches x 15 iterations, 10 warm-ups). The project uses the working-tree generator (`../JsonSrcGen/JsonSrcGen.csproj`; override with `JsonSrcGenProjectPath`).
+`GuidSerialize` (converter only, REGRESSION.md Round 8) is compiled only with `JsonSrcGenCoreOnly=true`, which builds just that suite so the project also builds against a generator without the MVC formatters, such as master. Set both properties as environment variables so BenchmarkDotNet's rebuild sees them, and delete `bin` and `obj` when switching: `$env:JsonSrcGenCoreOnly='true'; dotnet run -c Release -- --filter "*GuidSerialize*"`.
 Raw reports: [results/](results/). At `23fc8cc` the Kestrel class and both load tests were rerun; the Read, ReadCompleted, Write, MVC and TypeDispatch reports keep the commits stated under "Benchmark sessions". [REGRESSION.md](REGRESSION.md) and `results/regression/` hold the serializer regression evidence.
 
 ## Environment

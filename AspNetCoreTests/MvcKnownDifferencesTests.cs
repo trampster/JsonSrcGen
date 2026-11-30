@@ -111,6 +111,28 @@ namespace AspNetCoreTests
             Assert.That(result.Status, Is.EqualTo(HttpStatusCode.BadRequest), result.Body);
         }
 
+        // Container roots check only the first and last delimiters: content between the first value and the
+        // last matching delimiter is ignored unless ValidateJson is on.
+        [TestCase("/api/value-roots/int-list", """[1]xyz]""", "[1]")]
+        [TestCase("/api/value-roots/int-list", """[1],[2]""", "[1]")]
+        [TestCase("/api/value-roots/int-dict", """{"a":1} {"b":2}""", """{"a":1}""")]
+        // Class roots skip unquoted and single-quoted property names, and accept a missing comma.
+        [TestCase("/api/item", """{Id:1}""", """{"full_name":"","Id":0}""")]
+        [TestCase("/api/item", """{'Id':1}""", """{"full_name":"","Id":0}""")]
+        [TestCase("/api/item", """{"Id":1 "full_name":"a"}""", """{"full_name":"a","Id":1}""")]
+        public async Task DefaultMode_AcceptsMalformedBodies_ValidationRejectsThem(string route, string json, string expected)
+        {
+            var permissive = await Post(route, json, false);
+            Assert.That(permissive.Status, Is.EqualTo(HttpStatusCode.OK), permissive.Body);
+            Assert.That(permissive.Body, Is.EqualTo(expected));
+
+            var validated = await Post(route, json, true);
+            Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.BadRequest), validated.Body);
+
+            var baseline = await Post(route, json, null);
+            Assert.That(baseline.Status, Is.EqualTo(HttpStatusCode.BadRequest), baseline.Body);
+        }
+
         [TestCase("/api/item", """{"Id":1,"full_name":"a\x"}""")]
         [TestCase("/api/array", """[{"Id":1},]""")]
         public async Task InvalidGrammar_AcceptedByDefaultButRejectedByValidation(string route, string json)

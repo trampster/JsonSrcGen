@@ -51,6 +51,7 @@ namespace JsonSrcGen
             internal readonly RootKind Kind;
             internal string ReadType;
             internal bool Readable = true;
+            internal bool Writable = true;
             internal bool NullableAlias;
         }
 
@@ -75,16 +76,25 @@ namespace JsonSrcGen
             foreach (var (k, v) in dictionaries.Where(d => !ContainsCycle(d.Item1) && !ContainsCycle(d.Item2)))
                 roots.Add(new Root($"{Collections}Dictionary<global::{k.FullName}, global::{v.FullName}>", RootKind.Dictionary));
             foreach (var t in values.Where(t => !t.IsRefLikeType && !models.ContainsKey(t.FullName) && !ContainsCycle(t)))
-                roots.Add(new Root("global::" + t.FullName, RootKind.Scalar) { NullableAlias = !t.CanBeNull });
+                roots.Add(new Root("global::" + t.FullName, RootKind.Scalar)
+                {
+                    NullableAlias = !t.CanBeNull,
+                    // The converter's ToJson/ToJsonUtf8 for a Guid JsonValue root omits the closing quote
+                    // (pre-existing GuidGenerator bug), so leave Guid and Guid? responses to the next formatter.
+                    Writable = t.FullName.TrimEnd('?') != "System.Guid",
+                });
 
-            // Keep readable indices contiguous so CanReadType needs no second lookup.
-            roots = roots.OrderBy(r => !r.Readable).ToList();
+            // Order: read-only, read-write, write-only. Readable indices are [0, ReadableCount) and writable
+            // indices are [WritableStart, Count), so CanReadType and CanWriteType each need a single comparison.
+            // Every root is readable or writable: only scalar roots (always readable) can be output-excluded.
+            roots = roots.OrderBy(r => r.Writable).ThenBy(r => !r.Readable).ToList();
             var read = new StringBuilder();
             var write = new StringBuilder();
             for (int i = 0; i < roots.Count; i++)
             {
                 var root = roots[i];
                 if (root.Readable) AppendReadCase(read, root, i);
+                if (!root.Writable) continue;
                 write.AppendLine($"                case {i}:");
                 write.AppendLine("                {");
                 write.AppendLine($"                    var value = ({root.Type})obj;");
@@ -98,6 +108,7 @@ namespace JsonSrcGen
             return loadTemplate()
                 .Replace("/*TypeIndex*/", EmitTypeIndex(compilation, roots))
                 .Replace("/*ReadableCount*/", roots.Count(r => r.Readable).ToString())
+                .Replace("/*WritableStart*/", roots.Count(r => !r.Writable).ToString())
                 .Replace("/*ReadCases*/", read.ToString())
                 .Replace("/*WriteCases*/", write.ToString());
         }
@@ -198,8 +209,13 @@ namespace JsonSrcGen
                     return $"reader.TokenType == {token}String";
                 case "global::System.Byte": case "global::System.Int16": case "global::System.UInt16": case "global::System.Int32":
                 case "global::System.UInt32": case "global::System.Int64": case "global::System.UInt64": case "global::System.Decimal":
-                case "global::System.Single": case "global::System.Double":
+                    // TryGetDecimal fails for values outside decimal's range, so a decimal root is always finite.
                     return $"reader.TokenType == {token}Number && reader.TryGet{type.Substring("global::System.".Length).TrimEnd('?')}(out _)";
+                case "global::System.Single": case "global::System.Double":
+                    // Reject numbers that overflow to infinity (for example 1e999) instead of binding a non-finite value.
+                    string name = type.Substring("global::System.".Length).TrimEnd('?');
+                    string clr = name == "Single" ? "float" : "double";
+                    return $"reader.TokenType == {token}Number && reader.TryGet{name}(out {clr} number) && {clr}.IsFinite(number)";
                 default: // A custom scalar converter chooses its own primitive representation.
                     return $"reader.TokenType == {token}String || reader.TokenType == {token}Number || reader.TokenType == {token}True || reader.TokenType == {token}False";
             }

@@ -332,6 +332,38 @@ Raw reports: `results/regression/round7/ab-run{1..6}-{baseline|pr76f}-*-report-g
 - The medians do not show a difference at that resolution. The outliers (Deserialization JsonSrcGenString N=1 pair 1 = 0.948; Serialization JsonSrcGenString N=1000 pair 1 = 1.037 and pair 2 = 0.964; Deserialization JsonSrcGenByte N=100 pair 1 = 0.961) point in both directions and match the baseline-only spread of the same rows, so they are noise, not an effect.
 - As in earlier rounds, this benchmark project never takes the resize branch in steady state (buffer already grown), so it shows the changed hot path is unaffected; the cold-builder behaviour is covered by Round 5 Part 2.
 
+## Round 8: Guid hex table fix
+
+> **What changed.** `JsonUtf8Builder.cs` row `0x1_` of `_uperHexLookup` (the table that gives the hex digit for a byte's upper nibble) read `One,One,Zero,One,Zero,One,Zero,One,Zero,One,One,…`, so bytes 0x12, 0x14, 0x16 and 0x18 were written as `02`, `04`, `06` and `08` by `ToJsonUtf8` for every `Guid` (properties, list elements, MVC output). The row now reads all `One`; every other row of both tables was already correct. The change alters constant data only (same instructions, same table size), so no performance difference is expected. The string path (`ToJson`) uses `Guid.TryFormat` and was never affected.
+
+### Method
+- Benchmark: `GuidSerialize.ToJsonUtf8` (`GuidSerializeBenchmarks.cs`): `ToJsonUtf8` of a `[Json]` model with eight `Guid` properties, Small = 1 object, Large = `List` of 1000 objects; random Guids from a fixed seed (identical data in both variants; about 22% of random Guids contain an affected byte). Steady state: the thread-static builder is already grown.
+- Variants: master generator (`C:\repos\.local\jsg50-master`, `2a6a74c`) vs the branch working tree on top of `490390e`, both built with `JsonSrcGenCoreOnly=true` (new switch: compiles only `CoreOnlyProgram.cs` and `GuidSerializeBenchmarks.cs`, because master has no MVC formatters); master via `JsonSrcGenProjectPath`. Both properties were set as **environment variables** so BenchmarkDotNet's own rebuild sees them, and `bin`/`obj` were deleted before every run (neither property is an incremental-build input).
+- `[MediumRunJob]` (2 launches × 15 iterations, 10 warm-ups), `[MemoryDiagnoser]`; BenchmarkDotNet 0.15.8, .NET 10.0.15 (SDK 11.0.100 from `C:\repos\.local\dotnet`, `DOTNET_ROOT` and `PATH` set), i9-13905H, Windows 11. Six runs interleaved master, branch, master, branch, master, branch (R1..R6, 2026-11-30 05:33–05:50 local, about 2.5–2.8 min each). Two pairs were requested; a third was added because R1, R3 and R4 were noisy (below).
+- Verification of the variant actually run: `GlobalSetup` serializes the probe Guid `12141618-1a1c-1e10-1214-161812345678` and prints which table the build contains. All master runs printed `02040608-1a1c-1e10-0204-060802345678` (old table), all branch runs printed the correct text (`variant-check.txt`). Emitted generator output was hashed for both variants: the generated `JsonConverter.cs` and every other shared file are identical; `JsonUtf8Builder.cs` differs (master `B80A8927…351A`, branch `C86EA320…78B5`; the branch file also contains the round-7 `Append(string)` resize change, which this steady-state benchmark does not reach), and the branch additionally emits `JsonSrcGenAspNetCore.cs` because the project references MVC (unused by this benchmark). Lists: `emitted-hashes-{master,branch}.txt`.
+- Contention: before each run, processes whose command lines mention BenchmarkDotNet, `--benchmarkName`, `anonymousPipes`, testhost or `dotnet build/test/pack/run` were listed and CPU load sampled. The only match at every preflight was the agent harness's own `node.exe` (idle; CPU 1–15% at preflight). There was no in-run sampling this round, so the cause of the bimodal runs is unknown (another reviewer could build in a separate checkout concurrently). Log: `contention-runlog.txt`.
+
+### Results (mean ± BDN 99.9% error; StdDev)
+| Payload | master R1 | branch R2 | master R3 | branch R4 | master R5 | branch R6 |
+|---|---|---|---|---|---|---|
+| Small_1 | 177.8 ± 24.3 ns (SD 36.4) | 147.4 ± 3.8 ns (SD 5.3) | 160.8 ± 11.5 ns (SD 16.1) | 173.1 ± 22.9 ns (SD 34.2) | 144.0 ± 3.6 ns (SD 5.2) | 145.4 ± 2.3 ns (SD 3.2) |
+| Large_1000 | 149.69 ± 2.67 µs (SD 3.92) | 150.43 ± 2.90 µs (SD 4.26) | 164.88 ± 11.45 µs (SD 16.43) | 150.53 ± 2.91 µs (SD 4.26) | 149.63 ± 2.10 µs (SD 3.02) | 148.51 ± 1.90 µs (SD 2.72) |
+
+Allocated: 0 B in every run (the builder is reused).
+
+### Ratios branch / master
+| Payload | pair 1 (R2/R1) | pair 2 (R4/R3) | pair 3 (R6/R5) | median | master spread (max/min of 3) | branch spread |
+|---|---|---|---|---|---|---|
+| Small_1 | 0.829 | 1.076 | 1.010 | 1.010 | 1.235 | 1.190 |
+| Large_1000 | 1.005 | 0.913 | 0.993 | 0.993 | 1.102 | 1.014 |
+
+### Reading
+- No measurable difference. The quiet runs (StdDev ≤ 5.3 ns Small, ≤ 4.3 µs Large: R2, R5, R6 for Small; all but R3 for Large) agree within about 2%: Small 144.0 (master) vs 145.4 / 147.4 ns (branch); Large 149.6 / 149.7 µs (master) vs 148.5–150.5 µs (branch).
+- The outlying ratios come from runs with bimodal measurements (R1, R4 Small StdDev 34–36 ns; R3 Small and Large, median above mean), in both variants and in both directions (pair 1 Small 0.829 favours the branch, pair 2 Small 1.076 favours master), i.e. noise, not an effect. Pair 3 (both runs quiet): Small 1.010, Large 0.993.
+- Detection limit: with this noise, a consistent difference below roughly 2–3% would not be resolvable; the change is not expected to cause one (identical code, different constant bytes).
+
+Raw reports: `results/regression/round8/run{1..6}-{master|branch}-GuidSerialize-report-github.md` (+ `.csv`).
+
 ## `SkipProperty` (moved to a separate PR)
 
 The `SkipProperty` correctness fix (unknown properties whose values contain arrays or escaped quotes; see the "Security limitation" section of the repository README) and its benchmarks (former rounds 5 Part 2 `CoreDeserialize`, 6 and 6b) moved to a separate PR, [#77](https://github.com/trampster/JsonSrcGen/pull/77). A correct `SkipProperty` costs time on some unknown-property shapes (for example large unknown int arrays with string input, where master stops early at the first comma), so it is measured and reviewed on its own. This PR leaves `SkipProperty` exactly as on master.

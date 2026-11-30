@@ -755,7 +755,7 @@ namespace JsonSrcGen
         static readonly byte[] _uperHexLookup = new byte[256]
         {
             Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,
-            One,One,Zero,One,Zero,One,Zero,One,Zero,One,One,One,One,One,One,One,
+            One,One,One,One,One,One,One,One,One,One,One,One,One,One,One,One,
             Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,
             Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,
             Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,

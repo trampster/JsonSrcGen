@@ -137,10 +137,12 @@ namespace JsonSrcGen
 
         static char[] RentChars(int length) => length > PoolLimit ? new char[length] : global::System.Buffers.ArrayPool<char>.Shared.Rent(length);
 
+        // Clear only buffers that go back to the shared pool; unpooled buffers are left to the garbage collector.
         static void ReturnBodyBuffer(byte[] buffer, int length)
         {
+            if (buffer.Length > PoolLimit) return;
             buffer.AsSpan(0, length).Clear();
-            if (buffer.Length <= PoolLimit) global::System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+            global::System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
 
 #if NET6_0_OR_GREATER
@@ -194,7 +196,14 @@ namespace JsonSrcGen
                     is global::Microsoft.Extensions.Logging.ILoggerFactory factory)
                 {
                     var logger = global::Microsoft.Extensions.Logging.LoggerFactoryExtensions.CreateLogger<global::JsonSrcGen.JsonSrcGenInputFormatter>(factory);
-                    global::Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger, e, "The JSON request body is invalid.");
+                    // Log only the exception and model type names: exception messages can contain request content.
+                    if (IsParseError(e))
+                        global::Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(logger,
+                            "The JSON request body for {ModelType} is invalid ({ExceptionType}).", context.ModelType.FullName, e.GetType().FullName);
+                    else
+                        global::Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger,
+                            "Reading the JSON request body for {ModelType} threw {ExceptionType}, which is not a JSON parse error (for example, an exception from a model property setter). The request was rejected as invalid JSON.",
+                            context.ModelType.FullName, e.GetType().FullName);
                 }
                 context.ModelState.TryAddModelError(context.ModelName, "The JSON request body is invalid.");
                 return global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Failure();
@@ -202,19 +211,29 @@ namespace JsonSrcGen
             finally
             {
                 // Encoding can throw after writing part of its destination, so clear the entire buffers.
-                if (utf8 != null)
+                // Only pooled buffers are cleared; unpooled buffers are left to the garbage collector.
+                if (utf8 != null && utf8.Length <= PoolLimit)
                 {
                     global::System.Array.Clear(utf8, 0, utf8.Length);
-                    if (utf8.Length <= PoolLimit) global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8);
+                    global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8);
                 }
-                if (chars != null)
+                if (chars != null && chars.Length <= PoolLimit)
                 {
                     global::System.Array.Clear(chars, 0, chars.Length);
-                    if (chars.Length <= PoolLimit) global::System.Buffers.ArrayPool<char>.Shared.Return(chars);
+                    global::System.Buffers.ArrayPool<char>.Shared.Return(chars);
                 }
             }
             throw new global::Microsoft.AspNetCore.Http.BadHttpRequestException("Request body too large.", 413);
         }
+
+        // Exceptions the converter, the formatter's own checks and the ValidateJson pass throw for malformed or out-of-range input.
+        internal static bool IsParseError(global::System.Exception e) =>
+            e is global::JsonSrcGen.InvalidJsonException ||
+            e is global::System.FormatException ||
+            e is global::System.IndexOutOfRangeException ||
+            e is global::System.ArgumentOutOfRangeException ||
+            e is global::System.OverflowException ||
+            e is global::System.Text.Json.JsonException;
 
         global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult ParseUtf8(global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterContext context, int index, global::System.ReadOnlySpan<byte> bytes)
         {
@@ -246,7 +265,10 @@ namespace JsonSrcGen
             SupportedMediaTypes.Add("application/*+json");
         }
 
-        protected override bool CanWriteType(global::System.Type? type) => global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(type) >= 0;
+        // Writable indices are [WritableStart, Count); output-excluded roots (Guid JsonValue) sort before them.
+        const int WritableStart = /*WritableStart*/;
+
+        protected override bool CanWriteType(global::System.Type? type) => global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(type) >= WritableStart;
 
         public override bool CanWriteResult(global::Microsoft.AspNetCore.Mvc.Formatters.OutputFormatterCanWriteContext context)
         {
@@ -278,7 +300,7 @@ namespace JsonSrcGen
             var response = context.HttpContext.Response;
             var runtimeType = context.Object?.GetType();
             int index = runtimeType != null && runtimeType != context.ObjectType ? global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(runtimeType) : -1;
-            if (index < 0) index = global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(context.ObjectType);
+            if (index < WritableStart) index = global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(context.ObjectType);
             global::JsonSrcGen.JsonSrcGenMvcDispatch.Write(response, index, context.Object, selectedEncoding);
             try
             {

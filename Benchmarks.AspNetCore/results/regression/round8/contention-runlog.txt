@@ -1,0 +1,12 @@
+2026-11-30T05:33:51 R1 master preflight: foreign=1 cpu=15% [36264 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\igorv\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepse]
+2026-11-30T05:36:20 R1 master done exit=0 minutes=2.5 cpu-after=4%
+2026-11-30T05:36:31 R2 branch preflight: foreign=1 cpu=4% [36264 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\igorv\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepse]
+2026-11-30T05:39:02 R2 branch done exit=0 minutes=2.5 cpu-after=53%
+2026-11-30T05:39:05 R3 master preflight: foreign=1 cpu=2% [36264 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\igorv\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepse]
+2026-11-30T05:41:51 R3 master done exit=0 minutes=2.8 cpu-after=9%
+2026-11-30T05:42:06 R4 branch preflight: foreign=1 cpu=5% [36264 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\igorv\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepse]
+2026-11-30T05:44:52 R4 branch done exit=0 minutes=2.8 cpu-after=5%
+2026-11-30T05:45:08 R5 master preflight: foreign=1 cpu=1% [36264 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\igorv\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepse]
+2026-11-30T05:47:35 R5 master done exit=0 minutes=2.5 cpu-after=3%
+2026-11-30T05:47:38 R6 branch preflight: foreign=1 cpu=5% [36264 node.exe "C:\Program Files\nodejs\node.exe" C:\Users\igorv\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepse]
+2026-11-30T05:50:07 R6 branch done exit=0 minutes=2.5 cpu-after=9%

@@ -19,4 +19,19 @@
 		<ProjectReference Include="$(JsonSrcGenProjectPath)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
+	<!-- JsonSrcGenCoreOnly=true compiles only the converter suites (GuidSerialize), so the project also builds against a generator
+	     without the MVC formatters (for example master, via JsonSrcGenProjectPath). Neither property is an incremental-build input:
+	     delete bin and obj when switching. Both can be set as environment variables so BenchmarkDotNet's rebuild sees them. -->
+	<PropertyGroup Condition="'$(JsonSrcGenCoreOnly)' == 'true'">
+		<DefineConstants>$(DefineConstants);JSONSRCGEN_CORE_ONLY</DefineConstants>
+	</PropertyGroup>
+	<ItemGroup Condition="'$(JsonSrcGenCoreOnly)' == 'true'">
+		<Compile Remove="@(Compile)" />
+		<Compile Include="CoreOnlyProgram.cs;GuidSerializeBenchmarks.cs" />
+	</ItemGroup>
+	<!-- Keep the full build's MVC root set (and so its type dispatch) unchanged. -->
+	<ItemGroup Condition="'$(JsonSrcGenCoreOnly)' != 'true'">
+		<Compile Remove="GuidSerializeBenchmarks.cs" />
+	</ItemGroup>
+
 </Project>
