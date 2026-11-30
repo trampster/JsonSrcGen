@@ -72,7 +72,7 @@ Mass assignment / property smuggling. A client controls the JSON, and any API th
 
 ## Performance
 
-Measured on x64 only (i9-13905H, Windows 11 26200). **ARM64 was not measured.** Toolchains: build and test with SDK 10.0.301 (`%USERPROFILE%\.dotnet`); the BenchmarkDotNet runs of the previous revision used SDK 11.0.100 with runtime 10.0.15 (`C:\repos\.local\dotnet`, BenchmarkDotNet 0.15.8); the paired harness and the `ReadToQuote` microbenchmark of this revision were built with SDK 10.0.301 and run on runtime 10.0.15 (`C:\repos\.local\dotnet\dotnet.exe <dll>`).
+Measured on x64 only (i9-13905H, Windows 11 26200). **ARM64 was not measured.** Toolchains: build and test with SDK 10.0.301 (`%USERPROFILE%\.dotnet`); the BenchmarkDotNet and CuriousBenchmarks runs of this revision used SDK 11.0.100 with runtime 10.0.15 (`C:\repos\.local\dotnet`, BenchmarkDotNet 0.15.8); the paired harness and the `ReadToQuote` microbenchmark of this revision were built with SDK 10.0.301 and run on runtime 10.0.15 (`C:\repos\.local\dotnet\dotnet.exe <dll>`).
 
 ### Why a correct skip does not inherently cost more
 
@@ -133,81 +133,79 @@ Medians of the 5 per-process medians, min..max across the processes. < 1 is fast
 
 The previous head's version cost UTF-8 +0.4-0.9 ns per name (x1.15-1.32), consistent with the review's +0.3-0.7 ns (x1.24-1.41). Its condition kept the backslash test and the out-of-line call inside the loop condition, and the call returned into the loop. This revision leaves the loop on every quote and returns the slow path's result directly. It costs **UTF-8 +0.05-0.28 ns per name (x1.02-1.11)**; on string input it measured 0.85 in all four processes, outside the A/A spread 0.90-1.10, so no cost is detectable there (the faster reading is presumably code layout and is not claimed as a gain).
 
-### Previous revision (81ca18a): BenchmarkDotNet process pairs
+### BenchmarkDotNet process pairs at e17dcf1
 
-These runs measured the previous revision of this PR (shared depth counter, previous `ReadToQuote`); they were not repeated for this revision. Method: `Benchmarks/SkipProperty`, `CoreDeserialize` (Utf8 and String, every Extra x Small_1/Large_1000), MediumRun, 3 interleaved master/branch process pairs, each process pinned to the performance cores (`--affinity 4095`), quiet machine (`results/runlog.txt`).
+Measured at this revision (`e17dcf1`; the 81ca18a tables they replace are gone). Method: `Benchmarks/SkipProperty`, `CoreDeserialize` (Utf8 and String, every Extra x Small_1/Large_1000, 24 cases), MediumRun, SDK 11.0.100 / runtime 10.0.15, `--affinity 4095`, 3 interleaved master/branch process pairs (m1 b1 m2 b2 m3 b3; master via `-p:JsonSrcGenProjectPath=...\jsg50-master\JsonSrcGen\JsonSrcGen.csproj`, i.e. 2a6a74c), then two more master processes (f1, f2) as a **master-vs-master pair that measures the noise floor directly**. `bin`/`obj` were deleted before every process. Each variant's build was checked before its run: the built `SkipProperty.dll` contains `SkipDeepContainer`/`ReadToUnescapedQuote` only for the branch, and `--verify` reports 4 WRONG rows for every master build and 0 for every branch build. Another process list gate ran before and every 20 s during each run: 0 foreign benchmark/build/test processes in all 8 preflights and in all 391 in-run samples. Files: `results/rev2/bdn/` (reports, `runlog.txt`, verify output, `b1-table.md`).
 
-The master and branch columns are independent medians of the three runs of each variant; the ratio column is the median of the three per-pair ratios, so it is not the quotient of the two columns. Bold rows are the ones master gets right.
+**The machine drifted during this session even though no other process was seen.** The geometric mean of the 18 rows master gets right was 2305-2319 ns in m1, m3, f1 and b3, but +29% in m2 and f2 (master processes), +32% in b1 and +13% in b2. The slowdown is uniform across rows and hit master and branch alike, so it is not a code effect: the master-vs-master pair f2/f1 reads about 1.3 on most rows (per row 0.96-1.75) although both are the same code. The 3-pair min..max therefore mostly shows drift, and the pair-median ratio is only as good as a median of three drifting values. As a cleaner reading I added a column that compares the one branch process taken in the fast state (b3) with the three master processes in the same state (m1, m3, f1); that subset was chosen **after** seeing the data (by run speed, from master and branch alike), so treat it as a secondary reading, not as a pre-planned statistic. Its own floor is the spread of the three fast master runs (last column, max/min, 1.002-1.105).
 
-| Input | Size | Unknown value | master | branch | median ratio | min..max (3 pairs) | master correct? |
-|---|---|---|---:|---:|---:|---|---|
-| UTF-8 | Small_1 | none (control) | 57.0 ns | 56.6 ns | **0.993** | 0.939..1.001 | yes |
-| UTF-8 | Small_1 | scalar `12345` | 66.6 ns | 63.6 ns | **0.955** | 0.924..0.979 | yes |
-| UTF-8 | Small_1 | int array `[1,2,3,4,5]` | 67.4 ns | 70.8 ns | **1.063** | 1.002..1.069 | yes |
-| UTF-8 | Small_1 | nested object | 80.3 ns | 77.7 ns | **0.968** | 0.942..1.024 | yes |
-| UTF-8 | Small_1 | escaped string | 66.8 ns | 79.4 ns | 1.176 | 1.149..1.191 | no (WRONG data) |
-| UTF-8 | Small_1 | array of 2 objects | 41.3 ns | 88.3 ns | 2.139 | 2.089..2.258 | no (WRONG data) |
-| UTF-8 | Large_1000 | none (control) | 73.7 µs | 74.8 µs | **1.012** | 1.010..1.015 | yes |
-| UTF-8 | Large_1000 | scalar `12345` | 84.3 µs | 83.0 µs | **0.984** | 0.975..1.027 | yes |
-| UTF-8 | Large_1000 | int array `[1,2,3,4,5]` | 84.7 µs | 87.0 µs | **1.029** | 1.015..1.036 | yes |
-| UTF-8 | Large_1000 | nested object | 95.1 µs | 97.3 µs | **1.019** | 0.985..1.025 | yes |
-| UTF-8 | Large_1000 | escaped string | 83.1 µs | 97.7 µs | 1.176 | 1.163..1.186 | no (WRONG data) |
-| UTF-8 | Large_1000 | array of 2 objects | 63.3 ns | 101.5 µs | 1604x | 1564x..1658x | no (WRONG data) |
-| string | Small_1 | none (control) | 56.2 ns | 57.0 ns | **1.015** | 0.984..1.052 | yes |
-| string | Small_1 | scalar `12345` | 64.2 ns | 70.0 ns | **1.092** | 1.086..1.112 | yes |
-| string | Small_1 | int array `[1,2,3,4,5]` | 69.8 ns | 71.1 ns | **0.965** | 0.959..1.099 | yes |
-| string | Small_1 | nested object | 73.4 ns | 85.4 ns | **1.163** | 1.093..1.168 | yes |
-| string | Small_1 | escaped string | 71.9 ns | 85.0 ns | 1.177 | 1.118..1.185 | no (WRONG data) |
-| string | Small_1 | array of 2 objects | 42.3 ns | 81.4 ns | 1.946 | 1.914..1.960 | no (WRONG data) |
-| string | Large_1000 | none (control) | 69.1 µs | 68.3 µs | **0.989** | 0.981..0.998 | yes |
-| string | Large_1000 | scalar `12345` | 80.4 µs | 80.9 µs | **0.981** | 0.708..1.007 | yes |
-| string | Large_1000 | int array `[1,2,3,4,5]` | 80.0 µs | 81.7 µs | **1.001** | 0.986..1.048 | yes |
-| string | Large_1000 | nested object | 97.5 µs | 91.8 µs | **0.952** | 0.929..0.969 | yes |
-| string | Large_1000 | escaped string | 85.9 µs | 93.9 µs | 1.094 | 1.021..1.131 | no (WRONG data) |
-| string | Large_1000 | array of 2 objects | 66.8 ns | 97.9 µs | 1476x | 1436x..1486x | no (WRONG data) |
+Master and branch columns are independent medians of the three runs of each variant; the ratio column is the median of the three per-pair ratios (b_i/m_i), so it is not the quotient of the two columns. Bold rows are the ones master gets right. < 1 is faster.
 
-The control rows never call `SkipProperty` but they do exercise the changed `ReadToQuote` (5 names per object), so they are **not** a noise floor. The noise floor of this method is the spread of the three master runs of the same row: 0.4-7% (median 3.4%; 16% and 45% on two outlier rows).
+| Input | Size | Unknown value | master | branch | median ratio (3 pairs) | min..max | master-vs-master floor f2/f1 | b3 vs fast-state masters (m1,m3,f1): median, min..max | fast-state master spread (m1,m3,f1 max/min) | master correct? |
+|---|---|---|---:|---:|---:|---|---:|---|---:|---|
+| UTF-8 | Small_1 | none (control) | 57.4 ns | 56.0 ns | **1.014** | 0.968..1.239 | 1.030 | 1.014, 0.970..1.020 | 1.051 | yes |
+| UTF-8 | Small_1 | scalar `12345` | 67.6 ns | 64.2 ns | **0.954** | 0.932..1.240 | 0.978 | 0.954, 0.949..0.982 | 1.035 | yes |
+| UTF-8 | Small_1 | escaped string | 72.2 ns | 86.5 ns | 1.197 | 1.142..1.314 | 1.632 | 1.142, 1.064..1.149 | 1.080 | no (WRONG data) |
+| UTF-8 | Small_1 | int array `[1,2,3,4,5]` | 66.6 ns | 74.6 ns | **0.979** | 0.935..1.121 | 1.577 | 0.971, 0.966..0.979 | 1.013 | yes |
+| UTF-8 | Small_1 | array of 2 objects | 42.3 ns | 86.1 ns | 2.252 | 1.602..2.318 | 0.959 | 2.100, 2.037..2.252 | 1.105 | no (WRONG data) |
+| UTF-8 | Small_1 | nested object | 81.1 ns | 78.5 ns | **0.969** | 0.786..1.529 | 1.603 | 0.955, 0.917..0.969 | 1.056 | yes |
+| UTF-8 | Large_1000 | none (control) | 72.0 µs | 73.8 µs | **1.032** | 0.804..1.690 | 1.558 | 1.026, 1.018..1.032 | 1.014 | yes |
+| UTF-8 | Large_1000 | scalar `12345` | 82.2 µs | 83.1 µs | **1.011** | 0.945..1.548 | 1.605 | 1.012, 1.011..1.012 | 1.002 | yes |
+| UTF-8 | Large_1000 | escaped string | 79.9 µs | 94.6 µs | 1.185 | 0.992..1.645 | 1.441 | 1.177, 1.174..1.185 | 1.009 | no (WRONG data) |
+| UTF-8 | Large_1000 | int array `[1,2,3,4,5]` | 83.0 µs | 85.1 µs | **1.025** | 0.787..1.682 | 1.052 | 1.025, 1.010..1.039 | 1.029 | yes |
+| UTF-8 | Large_1000 | array of 2 objects | 63.9 ns | 98.4 µs | 1532x | 1259x..2158x | 1.223 | 1547x, 1532x..1603x | 1.046 | no (WRONG data) |
+| UTF-8 | Large_1000 | nested object | 96.3 µs | 95.8 µs | **0.995** | 0.628..1.580 | 1.052 | 0.999, 0.995..1.013 | 1.017 | yes |
+| string | Small_1 | none (control) | 58.3 ns | 56.4 ns | **0.992** | 0.967..1.396 | 0.995 | 1.015, 0.967..1.020 | 1.055 | yes |
+| string | Small_1 | scalar `12345` | 64.8 ns | 65.2 ns | **0.981** | 0.891..1.046 | 1.368 | 1.034, 1.007..1.046 | 1.038 | yes |
+| string | Small_1 | escaped string | 73.1 ns | 91.7 ns | 1.284 | 1.052..1.330 | 1.690 | 1.109, 1.052..1.116 | 1.060 | no (WRONG data) |
+| string | Small_1 | int array `[1,2,3,4,5]` | 66.8 ns | 80.6 ns | **1.036** | 0.937..1.206 | 1.312 | 1.011, 0.963..1.036 | 1.076 | yes |
+| string | Small_1 | array of 2 objects | 44.7 ns | 82.5 ns | 1.827 | 1.755..1.846 | 0.985 | 1.811, 1.763..1.827 | 1.037 | no (WRONG data) |
+| string | Small_1 | nested object | 74.2 ns | 81.3 ns | **1.095** | 0.640..1.769 | 1.752 | 1.115, 1.095..1.118 | 1.021 | yes |
+| string | Large_1000 | none (control) | 69.3 µs | 66.9 µs | **0.969** | 0.737..1.552 | 1.639 | 0.969, 0.966..0.989 | 1.024 | yes |
+| string | Large_1000 | scalar `12345` | 83.8 µs | 80.7 µs | **0.963** | 0.825..1.577 | 1.393 | 1.034, 0.963..1.046 | 1.085 | yes |
+| string | Large_1000 | escaped string | 83.2 µs | 91.2 µs | 1.066 | 0.918..1.575 | 1.151 | 1.066, 1.064..1.087 | 1.021 | no (WRONG data) |
+| string | Large_1000 | int array `[1,2,3,4,5]` | 78.2 µs | 81.3 µs | **1.040** | 0.900..1.615 | 1.247 | 1.040, 1.032..1.060 | 1.027 | yes |
+| string | Large_1000 | array of 2 objects | 67.5 ns | 96.1 µs | 1423x | 1151x..2203x | 1.232 | 1442x, 1423x..1479x | 1.040 | no (WRONG data) |
+| string | Large_1000 | nested object | 99.4 µs | 94.3 µs | **0.968** | 0.712..1.000 | 1.053 | 0.933, 0.907..0.968 | 1.067 | yes |
 
-Unexplained (N3): string Small_1 scalar **1.092** (1.086..1.112) and nested object **1.163** (1.093..1.168), consistent in all three pairs. The Large rows of the same benchmark run the identical skip 1000 times per operation and read +1.3 ns (scalar) and -4.9 ns (nested) per skip, against +5.0 and +11.2 ns in Small, and the paired harness cannot resolve deltas of this size on string input (floor ~7%, above). Code placement in the tiny Small benchmark is a possible explanation, not a demonstrated one. A `DOTNET_TieredPGO=0` comparison was not run.
+**Reading it.**
 
-### Previous revision (81ca18a): CuriousBenchmarks (known properties only)
+- The rows master gets right (bold) have 3-pair median ratios of 0.954-1.095, and 0.907-1.118 against the fast-state masters. The drift above means the 3-pair min..max (0.6-1.8) cannot support any conclusion about differences below roughly 30%; the fast-state column and its spread (1.002-1.085 on those rows) bound what the single clean branch run can say: differences above ~8% on a row.
+- Rows that **still show a cost in both readings**: string Small_1 nested object **1.095** (fast-state 1.115, 1.095..1.118; spread 1.021), string Large_1000 int array **1.040** (1.040, 1.032..1.060; spread 1.027), UTF-8 Large_1000 int array **1.025** (1.025, 1.010..1.039; spread 1.029). The first reproduces the unexplained 81ca18a reading (1.163); the other two are of the order of the paired harness's floor.
+- Rows that **no longer show a cost** compared with 81ca18a: UTF-8 Small_1 int array (1.063 then, 0.979 / 0.971 now), UTF-8 Large_1000 nested object (1.019 then, 0.995 / 0.999), string Small_1 scalar (1.092 then; 0.981 on the 3-pair median, 1.034 fast-state with a spread of 1.038: inside the floor), string Small_1 int array (0.965 then; 1.036 / 1.011 now, inside the floor), UTF-8 Small_1 and the controls.
+- The rows master gets wrong (escaped string 1.07-1.28, array of objects 1.8-2.3x on Small and ~1,400-1,550x on Large because master returns 1 of 1000 items) are not performance comparisons.
 
-The CuriousBenchmarks `DeserializationBenchmark.JsonSrcGen*` rows deserialize arrays of a 3-property model whose properties are all known, so they exercise `ReadToQuote` (3 names per object) but never `SkipProperty`. Reproduction: repository https://github.com/antomys/CuriousBenchmarks at commit 75b9bce (a detached worktree), project `src/main/Benchmarks.Serializers.Json`, a local NuGet feed with `1.1.1-baseline` (packed from master 2a6a74c) and `1.1.1-pr77a` (packed from this branch at 81ca18a), each packed with `dotnet pack JsonSrcGen/JsonSrcGen.csproj -c Release -p:PackageVersion=<v> -o <feed>` (SDK 10.0.404). MediumRun, net10.0, 3 interleaved pairs, not pinned; output folders deleted before every run; the pr77a builds were checked to contain this branch's `SkipContainer` (`results/runlog.txt`). Not repeated for this revision, whose `ReadToQuote` is cheaper than the one measured here (above).
+### CuriousBenchmarks at e17dcf1 (known properties only)
 
-| Benchmark | baseline (median of 3) | pr77a (median of 3) | pr77a/baseline per pair | median ratio | min..max | baseline run spread (max/min) | Allocated |
+The `DeserializationBenchmark.JsonSrcGen*` rows deserialize arrays of a 3-property model whose properties are all known, so they exercise `ReadToQuote` (3 names per object) but never `SkipProperty`. Reproduction: repository https://github.com/antomys/CuriousBenchmarks at commit 75b9bce (a detached worktree), project `src/main/Benchmarks.Serializers.Json`, a local NuGet feed (`NUGET_PACKAGES` private) with `1.1.1-baseline` (packed from master 2a6a74c) and `1.1.1-pr77b` (packed from this branch at e17dcf1 with `dotnet pack JsonSrcGen/JsonSrcGen.csproj -c Release -p:PackageVersion=1.1.1-pr77b -o <feed>`, SDK 10.0.404), version set in `Directory.Packages.props` per variant (restored afterwards). Filter `*DeserializationBenchmark.JsonSrcGen*`, `--job medium --runtimes net10.0`, net10.0 only, 3 interleaved baseline/pr77b pairs, not pinned, `bin`/`obj` deleted before each run. Process-list gate: 0 foreign processes in all 6 preflights and in all 131 in-run samples. Files: `results/rev2/curiousbenchmarks/`.
+
+**Emitted files, SHA-256 of every file under `obj/.../generated/JsonSrcGen/` per build (19 files per variant, 3 builds each):** `JsonSpanExtensions.cs` (`28066686...` -> `E1C2F18E...`) and `JsonUtf8SpanExtensions.cs` (`04DEA279...` -> `F060510B...`) differ between the variants and are identical across the 3 builds of each variant. All other 16 files are identical. `JsonConverter.cs` also differs, **but it differs between every pair of builds, including builds of the same variant** (6 different hashes in 6 builds; the net10.0 and net11.0 copies of one build differ and have equal line counts: the numbered locals such as `listBuilder711` shift), so that difference is generator non-determinism, not a variant effect. Raw: `results/rev2/curiousbenchmarks/hash-*.txt`, `hash-diff.txt`.
+
+| Benchmark | baseline (median of 3) | pr77b (median of 3) | pr77b/baseline per pair | median ratio | min..max | baseline run spread (max/min) | Allocated |
 |---|---:|---:|---|---:|---|---:|---|
-| JsonSrcGenByte N=1 | 110.9 ns | 110.9 ns | 1.007, 1.023, 0.999 | 1.007 | 0.999..1.023 | 1.011 | 104 B (all runs) |
-| JsonSrcGenByte N=100 | 11.02 µs | 11.19 µs | 0.996, 1.044, 1.011 | 1.011 | 0.996..1.044 | 1.020 | 9144 B (all runs) |
-| JsonSrcGenByte N=1000 | 122.01 µs | 120.26 µs | 1.024, 1.004, 0.986 | 1.004 | 0.986..1.024 | 1.033 | 92048 B (all runs) |
-| JsonSrcGenString N=1 | 119.2 ns | 118.8 ns | 1.016, 0.991, 1.044 | 1.016 | 0.991..1.044 | 1.027 | 104 B (all runs) |
-| JsonSrcGenString N=100 | 11.44 µs | 12.08 µs | 1.056, 1.087, 1.019 | 1.056 | 1.019..1.087 | 1.010 | 9144 B (all runs) |
-| JsonSrcGenString N=1000 | 125.56 µs | 127.56 µs | 0.988, 1.018, 1.016 | 1.016 | 0.988..1.018 | 1.024 | 92048 B (all runs) |
+| JsonSrcGenByte N=1 | 176.2 ns | 174.8 ns | 1.365, 1.187, 0.545 | 1.187 | 0.545..1.365 | 1.529 | 104 B (all runs) |
+| JsonSrcGenByte N=100 | 17.54 µs | 17.68 µs | 1.270, 1.009, 0.756 | 1.009 | 0.756..1.270 | 1.383 | 9144 B (all runs) |
+| JsonSrcGenByte N=1000 | 185.78 µs | 231.46 µs | 1.314, 1.246, 0.755 | 1.246 | 0.755..1.314 | 1.161 | 92048 B (all runs) |
+| JsonSrcGenString N=1 | 171.1 ns | 205.9 ns | 1.231, 0.935, 1.276 | 1.231 | 0.935..1.276 | 1.323 | 104 B (all runs) |
+| JsonSrcGenString N=100 | 19.86 µs | 22.48 µs | 1.194, 0.986, 1.071 | 1.071 | 0.986..1.194 | 1.284 | 9144 B (all runs) |
+| JsonSrcGenString N=1000 | 212.93 µs | 191.54 µs | 1.124, 0.900, 0.856 | 0.900 | 0.856..1.124 | 1.396 | 92048 B (all runs) |
 
-With three pairs a difference below about 2-4% cannot be told from run-to-run drift (the baseline runs of a row differ by 1.0-3.3%). String N=100 read 1.056 (1.019..1.087) while N=1000, the same per-item work, read 1.016.
-
-Serialization sanity check (serialization code is untouched; one run per variant): ratios 0.974-1.015, identical allocations.
-
-| Benchmark | baseline | pr77a | pr77a/baseline | Allocated |
-|---|---:|---:|---:|---|
-| Serialization JsonSrcGenByte N=1 | 85.1 ns | 84.7 ns | 0.996 | 96 B (both) |
-| Serialization JsonSrcGenByte N=100 | 6730.8 ns | 6744.4 ns | 1.002 | 6888 B (both) |
-| Serialization JsonSrcGenByte N=1000 | 83.94 µs | 84.74 µs | 1.010 | 69064 B (both) |
-| Serialization JsonSrcGenString N=1 | 64.0 ns | 63.6 ns | 0.994 | 152 B (both) |
-| Serialization JsonSrcGenString N=100 | 6050.0 ns | 6143.4 ns | 1.015 | 13744 B (both) |
-| Serialization JsonSrcGenString N=1000 | 212.53 µs | 206.92 µs | 0.974 | 138148 B (both) |
+**This session's CuriousBenchmarks pairs cannot resolve a difference.** The same drift as above is present (baseline run spread 1.16-1.53, per-pair ratios 0.545..1.365 on the same row), so the median ratios (0.90-1.25) carry no information about the branch; do not read the 1.246 on Byte N=1000 or the 0.900 on String N=1000 as an effect (the per-pair values straddle 1 in both rows). The 81ca18a result (ratios 1.004-1.056, run spreads 1.0-3.3%) is the better evidence for `ReadToQuote` on known properties but predates this revision's cheaper `ReadToQuote`.
 
 ### Owner sign-off needed
 
-The goal was "equal to or faster than master on every row master gets right". What remains, stated as measured:
+The goal was "equal to or faster than master on every row master gets right". What remains, stated as measured at `e17dcf1`:
 
-- **`ReadToQuote` (every deserialized property name):** isolated cost UTF-8 +0.05-0.28 ns per name (x1.02-1.11 on short names); string input none detectable. For the 5-name benchmark object (~60 ns) that is at most ~1.5 ns, about 2%, on UTF-8; below the resolution of the end-to-end benchmarks.
-- **Container-kind check (S1):** about +1-2% against the previous head on UTF-8 Large_1000 nested object and array of objects (~2 ns per object with 3 containers); against master the UTF-8 Large rows are within ~1% (nested object 1.009, int array 1.001).
-- **Not resolvable with the paired harness:** UTF-8 Small_1 and all string rows (floors 5-7%): it rules out regressions above ~10% (UTF-8 Small), ~13% (string Small) and ~7% (string Large), no less.
-- **Previous revision's BenchmarkDotNet results, not re-measured:** string Small_1 scalar 1.092 and nested object 1.163, UTF-8 Small_1 int array 1.063, UTF-8 Large_1000 int array 1.029 and nested object 1.019; CuriousBenchmarks string N=100 1.056. Unexplained (see above).
+- **`ReadToQuote` (every deserialized property name):** isolated cost UTF-8 +0.05-0.28 ns per name (x1.02-1.11 on short names); string input none detectable. For the 5-name benchmark object (~60 ns) that is at most ~1.5 ns, about 2%, on UTF-8.
+- **Container-kind check (S1):** about +1-2% against the previous head on UTF-8 Large_1000 nested object and array of objects (~2 ns per object with 3 containers); against master the UTF-8 Large rows are within ~1% in the paired harness.
+- **BenchmarkDotNet rows that still show a cost at e17dcf1 (both the 3-pair median and the fast-state reading):** string Small_1 nested object **+9.5-11.5%** (1.095; fast-state 1.115; unexplained, also seen at 81ca18a as 1.163), string Large_1000 int array **+4%** (1.040), UTF-8 Large_1000 int array **+2.5%** (1.025). The BDN session drifted by ~30% run-wide (master-vs-master floor f2/f1 about 1.3), so these rest on one clean branch process plus consistent 3-pair medians; they are small and not conclusive.
+- **Removed from the list (no longer show a cost):** UTF-8 Small_1 int array (1.063 -> 0.979), UTF-8 Large_1000 nested object (1.019 -> 0.995), string Small_1 scalar (1.092 -> 0.981; fast-state 1.034, inside its floor), CuriousBenchmarks string N=100 (1.056 at 81ca18a; this session's pairs are too noisy to say anything: 1.071, range 0.986..1.194).
+- **Not resolvable:** paired harness UTF-8 Small_1 and all string rows (floors 5-7%): it rules out regressions above ~10% (UTF-8 Small), ~13% (string Small) and ~7% (string Large), no less. The CuriousBenchmarks pairs of this session cannot resolve anything under ~50% because of the drift. `DOTNET_TieredPGO=0` was not tried for the string Small nested object row.
+
 
 ### History
 
-Earlier rounds used a first scalar version (+3-22% on several rows), then a Vector128 walk for UTF-8 plus a scalar loop for chars (1.07-1.12x master on Large scalar, int array and nested rows in an independent review), then the scalar loops of 81ca18a with one shared depth counter. The reports of the first two rounds were removed from `results/`; `results/` (top level) holds the 81ca18a measurements, `results/rev2/` those of this revision.
+Earlier rounds used a first scalar version (+3-22% on several rows), then a Vector128 walk for UTF-8 plus a scalar loop for chars (1.07-1.12x master on Large scalar, int array and nested rows in an independent review), then the scalar loops of 81ca18a with one shared depth counter. The reports of the first two rounds were removed from `results/`; `results/` (top level) holds the superseded 81ca18a measurements (verify output and old BDN/CuriousBenchmarks reports), `results/rev2/` those of the current head `e17dcf1`, including `rev2/bdn/` and `rev2/curiousbenchmarks/`.
 
 ## Reproducing
 

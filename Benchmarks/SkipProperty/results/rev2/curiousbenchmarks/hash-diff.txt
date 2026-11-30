@@ -1,0 +1,7 @@
+baseline runs identical to each other: false
+pr77b runs identical to each other: false
+files hashed per variant: 19
+differing (baseline vs pr77b): JsonConverter.cs, JsonSpanExtensions.cs, JsonUtf8SpanExtensions.cs
+JsonConverter.cs: baseline 1DBF55060E18 -> pr77b A7C5A085D44C
+JsonSpanExtensions.cs: baseline 280666869B43 -> pr77b E1C2F18E7DBA
+JsonUtf8SpanExtensions.cs: baseline 04DEA2792AD7 -> pr77b F060510BE65D
