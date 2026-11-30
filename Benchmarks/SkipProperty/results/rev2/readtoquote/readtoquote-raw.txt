@@ -1,0 +1,52 @@
+rounds=31 batch=5 ms seed=1 affinity=0xFFF, .NET 10.0.15, names/op=320, copies/variant=4
+RESULT char Master     ns/name 3.104 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 0.899 0.910 1.052 1.150
+RESULT char MasterCopy ns/name 2.910 ratio 0.941 p25..p75 0.908..0.951 min..max 0.875..1.003 copies 0.817 0.937 1.142 0.843
+RESULT char Head       ns/name 3.442 ratio 1.103 p25..p75 1.089..1.132 min..max 1.028..1.186 copies 0.991 0.983 1.316 1.123
+RESULT char Cand1      ns/name 2.691 ratio 0.852 p25..p75 0.828..0.882 min..max 0.787..0.916 copies 0.812 0.895 0.796 0.883
+RESULT char Cand2      ns/name 3.071 ratio 0.987 p25..p75 0.969..1.001 min..max 0.914..1.036 copies 0.932 0.988 0.990 0.999
+RESULT char Cand3      ns/name 2.969 ratio 0.954 p25..p75 0.944..0.978 min..max 0.886..1.030 copies 0.988 0.981 0.922 0.922
+RESULT utf8 Master     ns/name 2.569 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 0.998 0.986 1.021 0.982
+RESULT utf8 MasterCopy ns/name 2.533 ratio 0.990 p25..p75 0.978..1.001 min..max 0.949..1.041 copies 0.968 1.000 0.993 0.986
+RESULT utf8 Head       ns/name 2.949 ratio 1.149 p25..p75 1.141..1.162 min..max 1.115..1.182 copies 1.145 1.137 1.152 1.154
+RESULT utf8 Cand1      ns/name 2.626 ratio 1.022 p25..p75 1.013..1.041 min..max 0.994..1.071 copies 1.073 1.075 0.988 0.948
+RESULT utf8 Cand2      ns/name 2.818 ratio 1.103 p25..p75 1.085..1.115 min..max 1.065..1.181 copies 0.965 1.226 1.206 0.992
+RESULT utf8 Cand3      ns/name 3.110 ratio 1.209 p25..p75 1.200..1.226 min..max 1.172..1.280 copies 1.225 1.215 1.223 1.191
+rounds=31 batch=5 ms seed=2 affinity=0xFFF, .NET 10.0.15, names/op=320, copies/variant=4
+RESULT char Master     ns/name 3.210 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 1.061 0.881 1.031 1.050
+RESULT char MasterCopy ns/name 2.927 ratio 0.904 p25..p75 0.890..0.927 min..max 0.876..0.979 copies 0.795 0.798 0.919 1.121
+RESULT char Head       ns/name 3.127 ratio 0.981 p25..p75 0.959..0.995 min..max 0.925..1.043 copies 0.951 1.090 0.922 0.949
+RESULT char Cand1      ns/name 2.718 ratio 0.848 p25..p75 0.822..0.858 min..max 0.802..0.886 copies 0.811 0.841 0.818 0.861
+RESULT char Cand2      ns/name 3.025 ratio 0.941 p25..p75 0.929..0.968 min..max 0.916..1.006 copies 0.915 0.961 0.930 0.961
+RESULT char Cand3      ns/name 3.066 ratio 0.960 p25..p75 0.945..0.976 min..max 0.915..1.015 copies 0.964 0.966 0.954 0.947
+RESULT utf8 Master     ns/name 2.650 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 0.980 1.004 1.016 0.994
+RESULT utf8 MasterCopy ns/name 2.645 ratio 1.000 p25..p75 0.978..1.011 min..max 0.949..1.052 copies 0.979 0.980 1.008 0.991
+RESULT utf8 Head       ns/name 3.255 ratio 1.213 p25..p75 1.202..1.232 min..max 1.145..1.281 copies 1.435 1.136 1.131 1.128
+RESULT utf8 Cand1      ns/name 2.826 ratio 1.069 p25..p75 1.048..1.087 min..max 0.996..1.133 copies 1.176 1.016 1.068 0.997
+RESULT utf8 Cand2      ns/name 3.230 ratio 1.219 p25..p75 1.199..1.234 min..max 1.142..1.305 copies 1.286 1.077 1.291 1.204
+RESULT utf8 Cand3      ns/name 3.195 ratio 1.203 p25..p75 1.181..1.218 min..max 1.152..1.269 copies 1.211 1.195 1.205 1.201
+rounds=31 batch=5 ms seed=3 affinity=0xFFF, .NET 10.0.15, names/op=320, copies/variant=4
+RESULT char Master     ns/name 3.158 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 1.091 1.071 0.899 0.919
+RESULT char MasterCopy ns/name 2.923 ratio 0.925 p25..p75 0.913..0.957 min..max 0.858..1.004 copies 0.820 0.917 1.088 0.893
+RESULT char Head       ns/name 3.492 ratio 1.100 p25..p75 1.081..1.133 min..max 1.015..1.202 copies 1.107 1.337 0.996 0.972
+RESULT char Cand1      ns/name 2.712 ratio 0.856 p25..p75 0.835..0.890 min..max 0.786..0.944 copies 0.843 0.867 0.796 0.912
+RESULT char Cand2      ns/name 3.183 ratio 1.018 p25..p75 0.986..1.038 min..max 0.953..1.083 copies 0.984 1.114 0.945 0.989
+RESULT char Cand3      ns/name 3.106 ratio 1.000 p25..p75 0.959..1.022 min..max 0.902..1.109 copies 0.989 0.986 1.022 0.953
+RESULT utf8 Master     ns/name 2.664 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 1.022 0.997 0.982 1.011
+RESULT utf8 MasterCopy ns/name 2.628 ratio 0.981 p25..p75 0.976..1.006 min..max 0.944..1.030 copies 0.981 1.007 0.962 0.975
+RESULT utf8 Head       ns/name 3.244 ratio 1.212 p25..p75 1.198..1.220 min..max 1.156..1.260 copies 1.123 1.147 1.430 1.143
+RESULT utf8 Cand1      ns/name 2.940 ratio 1.105 p25..p75 1.089..1.118 min..max 1.074..1.183 copies 1.060 1.180 1.111 1.061
+RESULT utf8 Cand2      ns/name 2.806 ratio 1.065 p25..p75 1.048..1.083 min..max 1.008..1.117 copies 1.032 1.200 1.039 0.959
+RESULT utf8 Cand3      ns/name 3.161 ratio 1.185 p25..p75 1.169..1.217 min..max 1.128..1.260 copies 1.156 1.205 1.200 1.190
+rounds=31 batch=5 ms seed=4 affinity=0xFFF, .NET 10.0.15, names/op=320, copies/variant=4
+RESULT char Master     ns/name 3.061 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 1.104 0.867 0.959 1.082
+RESULT char MasterCopy ns/name 3.381 ratio 1.101 p25..p75 1.076..1.132 min..max 1.023..1.217 copies 1.119 1.126 1.131 1.121
+RESULT char Head       ns/name 3.590 ratio 1.174 p25..p75 1.144..1.204 min..max 1.111..1.266 copies 0.963 0.977 1.363 1.359
+RESULT char Cand1      ns/name 2.604 ratio 0.851 p25..p75 0.829..0.879 min..max 0.789..0.931 copies 0.817 0.838 0.911 0.808
+RESULT char Cand2      ns/name 3.139 ratio 1.019 p25..p75 1.000..1.046 min..max 0.940..1.066 copies 1.006 1.019 1.036 1.003
+RESULT char Cand3      ns/name 3.013 ratio 0.991 p25..p75 0.963..1.012 min..max 0.923..1.093 copies 0.942 1.002 1.000 0.979
+RESULT utf8 Master     ns/name 2.557 ratio 1.000 p25..p75 1.000..1.000 min..max 1.000..1.000 copies 0.984 1.021 0.984 1.006
+RESULT utf8 MasterCopy ns/name 2.571 ratio 1.007 p25..p75 0.996..1.019 min..max 0.926..1.056 copies 1.013 1.040 0.988 0.984
+RESULT utf8 Head       ns/name 3.414 ratio 1.324 p25..p75 1.304..1.348 min..max 1.243..1.422 copies 1.459 1.182 1.457 1.163
+RESULT utf8 Cand1      ns/name 2.630 ratio 1.019 p25..p75 0.997..1.041 min..max 0.956..1.066 copies 1.035 0.962 0.972 1.044
+RESULT utf8 Cand2      ns/name 2.691 ratio 1.043 p25..p75 1.022..1.076 min..max 0.984..1.210 copies 1.154 0.997 0.981 1.006
+RESULT utf8 Cand3      ns/name 3.118 ratio 1.200 p25..p75 1.170..1.240 min..max 1.097..1.294 copies 1.149 1.304 1.144 1.220

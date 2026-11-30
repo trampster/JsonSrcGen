@@ -1,0 +1,194 @@
+pack 1.1.1-pr77b from skipfix HEAD e17dcf1 2026-11-30T09:58:39.7892915-05:00
+  Restored C:\repos\.local\jsg50-skipfix\JsonSrcGen\JsonSrcGen.csproj (in 4.42 sec).
+  JsonSrcGen -> C:\repos\.local\jsg50-skipfix\JsonSrcGen\bin\Release\netstandard2.0\JsonSrcGen.dll
+  The package JsonSrcGen.1.1.1-pr77b is missing a readme. Go to https://aka.ms/nuget/authoring-best-practices/readme to learn why package readmes are important.
+  Successfully created package 'C:\repos\.local\jsg50-feed\JsonSrcGen.1.1.1-pr77b.nupkg'.
+C:\repos\.local\jsg50-feed\JsonSrcGen.1.1.1-pr77b.nupkg 413060BDA3962588F9B2F5A27BA5E14686DF7E48ED9AD073BA58BDCCFB4A40D9
+C:\repos\.local\jsg50-feed\JsonSrcGen.1.1.1-baseline.nupkg 986075D48B1BAFBF856B74094DB1A98AD4E206C54D3F26AC4CD118BB5CC15194
+run1-baseline version line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-baseline" />
+    0 Error(s)
+
+Time Elapsed 00:00:15.54
+run1-baseline hashed 38 JsonSrcGen generated files
+run1-baseline preflight foreign=0 waitedMin=0 cpu=22%
+run1-baseline start 2026-11-30T09:59:07.0187260-05:00
+run1-baseline foreign@9:59:27 AM: n=0 cpu=13% 
+run1-baseline foreign@9:59:48 AM: n=0 cpu=17% 
+run1-baseline foreign@10:00:09 AM: n=0 cpu=17% 
+run1-baseline foreign@10:00:30 AM: n=0 cpu=23% 
+run1-baseline foreign@10:00:50 AM: n=0 cpu=20% 
+run1-baseline foreign@10:01:11 AM: n=0 cpu=34% 
+run1-baseline foreign@10:01:33 AM: n=0 cpu=66% 
+run1-baseline foreign@10:01:54 AM: n=0 cpu=21% 
+run1-baseline foreign@10:02:14 AM: n=0 cpu=18% 
+run1-baseline foreign@10:02:35 AM: n=0 cpu=44% 
+run1-baseline foreign@10:02:56 AM: n=0 cpu=55% 
+run1-baseline foreign@10:03:16 AM: n=0 cpu=25% 
+run1-baseline foreign@10:03:37 AM: n=0 cpu=22% 
+run1-baseline foreign@10:03:57 AM: n=0 cpu=24% 
+run1-baseline foreign@10:04:18 AM: n=0 cpu=14% 
+run1-baseline foreign@10:04:39 AM: n=0 cpu=23% 
+run1-baseline foreign@10:05:00 AM: n=0 cpu=46% 
+run1-baseline foreign@10:05:21 AM: n=0 cpu=49% 
+run1-baseline foreign@10:05:42 AM: n=0 cpu=49% 
+run1-baseline foreign@10:06:04 AM: n=0 cpu=62% 
+run1-baseline foreign@10:06:25 AM: n=0 cpu=25% 
+run1-baseline end 2026-11-30T10:06:25.2948386-05:00 exit= samples=21 foreignSamples=0
+run1-baseline BDN child dll not found (cleaned)
+run2-pr77b version line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-pr77b" />
+    0 Error(s)
+
+Time Elapsed 00:00:10.02
+run2-pr77b hashed 38 JsonSrcGen generated files
+run2-pr77b preflight foreign=0 waitedMin=0 cpu=56%
+run2-pr77b start 2026-11-30T10:06:36.7314088-05:00
+run2-pr77b foreign@10:06:57 AM: n=0 cpu=27% 
+run2-pr77b foreign@10:07:18 AM: n=0 cpu=43% 
+run2-pr77b foreign@10:07:39 AM: n=0 cpu=62% 
+run2-pr77b foreign@10:08:00 AM: n=0 cpu=52% 
+run2-pr77b foreign@10:08:21 AM: n=0 cpu=35% 
+run2-pr77b foreign@10:08:42 AM: n=0 cpu=24% 
+run2-pr77b foreign@10:09:03 AM: n=0 cpu=42% 
+run2-pr77b foreign@10:09:23 AM: n=0 cpu=15% 
+run2-pr77b foreign@10:09:44 AM: n=0 cpu=64% 
+run2-pr77b foreign@10:10:05 AM: n=0 cpu=54% 
+run2-pr77b foreign@10:10:26 AM: n=0 cpu=47% 
+run2-pr77b foreign@10:10:48 AM: n=0 cpu=84% 
+run2-pr77b foreign@10:11:09 AM: n=0 cpu=42% 
+run2-pr77b foreign@10:11:30 AM: n=0 cpu=53% 
+run2-pr77b foreign@10:11:52 AM: n=0 cpu=51% 
+run2-pr77b foreign@10:12:15 AM: n=0 cpu=49% 
+run2-pr77b foreign@10:12:38 AM: n=0 cpu=62% 
+run2-pr77b foreign@10:13:01 AM: n=0 cpu=50% 
+run2-pr77b foreign@10:13:22 AM: n=0 cpu=50% 
+run2-pr77b foreign@10:13:43 AM: n=0 cpu=44% 
+run2-pr77b end 2026-11-30T10:13:43.3782610-05:00 exit= samples=20 foreignSamples=0
+run2-pr77b BDN child dll not found (cleaned)
+run3-baseline version line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-baseline" />
+    0 Error(s)
+
+Time Elapsed 00:00:08.36
+run3-baseline hashed 38 JsonSrcGen generated files
+run3-baseline preflight foreign=0 waitedMin=0 cpu=44%
+run3-baseline start 2026-11-30T10:13:53.8079952-05:00
+run3-baseline foreign@10:14:14 AM: n=0 cpu=58% 
+run3-baseline foreign@10:14:35 AM: n=0 cpu=47% 
+run3-baseline foreign@10:14:56 AM: n=0 cpu=26% 
+run3-baseline foreign@10:15:17 AM: n=0 cpu=50% 
+run3-baseline foreign@10:15:38 AM: n=0 cpu=51% 
+run3-baseline foreign@10:15:59 AM: n=0 cpu=45% 
+run3-baseline foreign@10:16:26 AM: n=0 cpu=45% 
+run3-baseline foreign@10:16:47 AM: n=0 cpu=46% 
+run3-baseline foreign@10:17:08 AM: n=0 cpu=18% 
+run3-baseline foreign@10:17:29 AM: n=0 cpu=36% 
+run3-baseline foreign@10:17:50 AM: n=0 cpu=52% 
+run3-baseline foreign@10:18:13 AM: n=0 cpu=63% 
+run3-baseline foreign@10:18:37 AM: n=0 cpu=59% 
+run3-baseline foreign@10:18:59 AM: n=0 cpu=48% 
+run3-baseline foreign@10:19:24 AM: n=0 cpu=56% 
+run3-baseline foreign@10:19:46 AM: n=0 cpu=53% 
+run3-baseline foreign@10:20:08 AM: n=0 cpu=50% 
+run3-baseline foreign@10:20:29 AM: n=0 cpu=53% 
+run3-baseline foreign@10:20:50 AM: n=0 cpu=44% 
+run3-baseline foreign@10:21:11 AM: n=0 cpu=39% 
+run3-baseline foreign@10:21:32 AM: n=0 cpu=59% 
+run3-baseline end 2026-11-30T10:21:32.6281754-05:00 exit= samples=21 foreignSamples=0
+run3-baseline BDN child dll not found (cleaned)
+run4-pr77b version line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-pr77b" />
+    0 Error(s)
+
+Time Elapsed 00:00:33.94
+run4-pr77b hashed 38 JsonSrcGen generated files
+run4-pr77b preflight foreign=0 waitedMin=0 cpu=47%
+run4-pr77b start 2026-11-30T10:22:12.6358076-05:00
+run4-pr77b foreign@10:22:33 AM: n=0 cpu=60% 
+run4-pr77b foreign@10:22:55 AM: n=0 cpu=33% 
+run4-pr77b foreign@10:23:17 AM: n=0 cpu=59% 
+run4-pr77b foreign@10:23:38 AM: n=0 cpu=56% 
+run4-pr77b foreign@10:23:59 AM: n=0 cpu=48% 
+run4-pr77b foreign@10:24:21 AM: n=0 cpu=44% 
+run4-pr77b foreign@10:24:41 AM: n=0 cpu=40% 
+run4-pr77b foreign@10:25:02 AM: n=0 cpu=55% 
+run4-pr77b foreign@10:25:23 AM: n=0 cpu=50% 
+run4-pr77b foreign@10:25:44 AM: n=0 cpu=49% 
+run4-pr77b foreign@10:26:05 AM: n=0 cpu=54% 
+run4-pr77b foreign@10:26:26 AM: n=0 cpu=23% 
+run4-pr77b foreign@10:26:48 AM: n=0 cpu=62% 
+run4-pr77b foreign@10:27:09 AM: n=0 cpu=51% 
+run4-pr77b foreign@10:27:30 AM: n=0 cpu=44% 
+run4-pr77b foreign@10:27:51 AM: n=0 cpu=60% 
+run4-pr77b foreign@10:28:12 AM: n=0 cpu=50% 
+run4-pr77b foreign@10:28:33 AM: n=0 cpu=78% 
+run4-pr77b foreign@10:28:54 AM: n=0 cpu=43% 
+run4-pr77b foreign@10:29:15 AM: n=0 cpu=46% 
+run4-pr77b foreign@10:29:36 AM: n=0 cpu=65% 
+run4-pr77b foreign@10:29:56 AM: n=0 cpu=20% 
+run4-pr77b foreign@10:30:17 AM: n=0 cpu=48% 
+run4-pr77b foreign@10:30:38 AM: n=0 cpu=30% 
+run4-pr77b foreign@10:30:58 AM: n=0 cpu=16% 
+run4-pr77b end 2026-11-30T10:30:58.8958129-05:00 exit= samples=25 foreignSamples=0
+run4-pr77b BDN child dll not found (cleaned)
+run5-baseline version line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-baseline" />
+    0 Error(s)
+
+Time Elapsed 00:00:05.63
+run5-baseline hashed 38 JsonSrcGen generated files
+run5-baseline preflight foreign=0 waitedMin=0 cpu=29%
+run5-baseline start 2026-11-30T10:31:05.8156287-05:00
+run5-baseline foreign@10:31:26 AM: n=0 cpu=29% 
+run5-baseline foreign@10:31:47 AM: n=0 cpu=47% 
+run5-baseline foreign@10:32:07 AM: n=0 cpu=61% 
+run5-baseline foreign@10:32:43 AM: n=0 cpu=46% 
+run5-baseline foreign@10:33:05 AM: n=0 cpu=52% 
+run5-baseline foreign@10:33:26 AM: n=0 cpu=45% 
+run5-baseline foreign@10:33:47 AM: n=0 cpu=26% 
+run5-baseline foreign@10:34:08 AM: n=0 cpu=52% 
+run5-baseline foreign@10:34:32 AM: n=0 cpu=48% 
+run5-baseline foreign@10:34:56 AM: n=0 cpu=51% 
+run5-baseline foreign@10:35:17 AM: n=0 cpu=56% 
+run5-baseline foreign@10:35:38 AM: n=0 cpu=45% 
+run5-baseline foreign@10:35:59 AM: n=0 cpu=45% 
+run5-baseline foreign@10:36:19 AM: n=0 cpu=47% 
+run5-baseline foreign@10:36:40 AM: n=0 cpu=28% 
+run5-baseline foreign@10:37:00 AM: n=0 cpu=27% 
+run5-baseline foreign@10:37:21 AM: n=0 cpu=28% 
+run5-baseline foreign@10:37:42 AM: n=0 cpu=28% 
+run5-baseline foreign@10:38:02 AM: n=0 cpu=36% 
+run5-baseline foreign@10:38:23 AM: n=0 cpu=57% 
+run5-baseline foreign@10:38:44 AM: n=0 cpu=14% 
+run5-baseline foreign@10:39:04 AM: n=0 cpu=35% 
+run5-baseline end 2026-11-30T10:39:04.6204069-05:00 exit= samples=22 foreignSamples=0
+run5-baseline BDN child dll not found (cleaned)
+run6-pr77b version line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-pr77b" />
+    0 Error(s)
+
+Time Elapsed 00:00:05.89
+run6-pr77b hashed 38 JsonSrcGen generated files
+run6-pr77b preflight foreign=0 waitedMin=0 cpu=38%
+run6-pr77b start 2026-11-30T10:39:11.7678381-05:00
+run6-pr77b foreign@10:39:32 AM: n=0 cpu=26% 
+run6-pr77b foreign@10:39:53 AM: n=0 cpu=21% 
+run6-pr77b foreign@10:40:13 AM: n=0 cpu=11% 
+run6-pr77b foreign@10:40:34 AM: n=0 cpu=7% 
+run6-pr77b foreign@10:40:55 AM: n=0 cpu=17% 
+run6-pr77b foreign@10:41:15 AM: n=0 cpu=21% 
+run6-pr77b foreign@10:41:36 AM: n=0 cpu=72% 
+run6-pr77b foreign@10:41:57 AM: n=0 cpu=22% 
+run6-pr77b foreign@10:42:18 AM: n=0 cpu=55% 
+run6-pr77b foreign@10:42:40 AM: n=0 cpu=38% 
+run6-pr77b foreign@10:43:01 AM: n=0 cpu=41% 
+run6-pr77b foreign@10:43:22 AM: n=0 cpu=9% 
+run6-pr77b foreign@10:43:43 AM: n=0 cpu=46% 
+run6-pr77b foreign@10:44:06 AM: n=0 cpu=50% 
+run6-pr77b foreign@10:44:29 AM: n=0 cpu=62% 
+run6-pr77b foreign@10:44:51 AM: n=0 cpu=47% 
+run6-pr77b foreign@10:45:12 AM: n=0 cpu=50% 
+run6-pr77b foreign@10:45:33 AM: n=0 cpu=50% 
+run6-pr77b foreign@10:45:54 AM: n=0 cpu=26% 
+run6-pr77b foreign@10:46:14 AM: n=0 cpu=8% 
+run6-pr77b foreign@10:46:35 AM: n=0 cpu=15% 
+run6-pr77b foreign@10:46:55 AM: n=0 cpu=40% 
+run6-pr77b end 2026-11-30T10:46:55.9996442-05:00 exit= samples=22 foreignSamples=0
+run6-pr77b BDN child dll not found (cleaned)
+restored Directory.Packages.props; JsonSrcGen line: <PackageVersion Include="JsonSrcGen" Version="1.1.1-pr50d" />
+B2 done 2026-11-30T10:46:56.0454766-05:00

@@ -1,0 +1,465 @@
+B1 plan: m1:master b1:branch m2:master b2:branch m3:master b3:branch f1:master f2:master ; branch HEAD e17dcf1; master 2a6a74c
+m1 clean+build variant=master JsonSrcGenProjectPath=C:\repos\.local\jsg50-master\JsonSrcGen\JsonSrcGen.csproj
+    0 Error(s)
+
+Time Elapsed 00:00:03.02
+m1 dll contains SkipDeepContainer=False SkipContainer=False IsEscapedQuote=False ReadToUnescapedQuote=False
+m1 verify: rows with WRONG/THROWS = 4
+m1 preflight foreign=0 waitedMin=0 cpu=23%
+m1 start 2026-11-30T07:41:59.7048408-05:00
+m1 foreign@7:42:20 AM: n=0 cpu=12% 
+m1 foreign@7:42:40 AM: n=0 cpu=14% 
+m1 foreign@7:43:01 AM: n=0 cpu=21% 
+m1 foreign@7:43:21 AM: n=0 cpu=14% 
+m1 foreign@7:43:42 AM: n=0 cpu=23% 
+m1 foreign@7:44:02 AM: n=0 cpu=35% 
+m1 foreign@7:44:23 AM: n=0 cpu=21% 
+m1 foreign@7:44:43 AM: n=0 cpu=11% 
+m1 foreign@7:45:04 AM: n=0 cpu=13% 
+m1 foreign@7:45:24 AM: n=0 cpu=22% 
+m1 foreign@7:45:45 AM: n=0 cpu=18% 
+m1 foreign@7:46:05 AM: n=0 cpu=24% 
+m1 foreign@7:46:26 AM: n=0 cpu=13% 
+m1 foreign@7:46:46 AM: n=0 cpu=23% 
+m1 foreign@7:47:06 AM: n=0 cpu=19% 
+m1 foreign@7:47:27 AM: n=0 cpu=20% 
+m1 foreign@7:47:47 AM: n=0 cpu=28% 
+m1 foreign@7:48:08 AM: n=0 cpu=24% 
+m1 foreign@7:48:28 AM: n=0 cpu=17% 
+m1 foreign@7:48:49 AM: n=0 cpu=23% 
+m1 foreign@7:49:09 AM: n=0 cpu=27% 
+m1 foreign@7:49:30 AM: n=0 cpu=16% 
+m1 foreign@7:49:50 AM: n=0 cpu=24% 
+m1 foreign@7:50:11 AM: n=0 cpu=25% 
+m1 foreign@7:50:32 AM: n=0 cpu=13% 
+m1 foreign@7:50:53 AM: n=0 cpu=25% 
+m1 foreign@7:51:13 AM: n=0 cpu=17% 
+m1 foreign@7:51:34 AM: n=0 cpu=11% 
+m1 foreign@7:51:54 AM: n=0 cpu=28% 
+m1 foreign@7:52:15 AM: n=0 cpu=19% 
+m1 foreign@7:52:35 AM: n=0 cpu=23% 
+m1 foreign@7:52:56 AM: n=0 cpu=17% 
+m1 foreign@7:53:16 AM: n=0 cpu=11% 
+m1 foreign@7:53:37 AM: n=0 cpu=20% 
+m1 foreign@7:53:57 AM: n=0 cpu=18% 
+m1 foreign@7:54:18 AM: n=0 cpu=12% 
+m1 foreign@7:54:38 AM: n=0 cpu=15% 
+m1 foreign@7:54:58 AM: n=0 cpu=9% 
+m1 foreign@7:55:19 AM: n=0 cpu=12% 
+m1 foreign@7:55:39 AM: n=0 cpu=21% 
+m1 foreign@7:56:00 AM: n=0 cpu=24% 
+m1 foreign@7:56:20 AM: n=0 cpu=14% 
+m1 foreign@7:56:41 AM: n=0 cpu=20% 
+m1 foreign@7:57:01 AM: n=0 cpu=26% 
+m1 foreign@7:57:22 AM: n=0 cpu=11% 
+m1 foreign@7:57:42 AM: n=0 cpu=18% 
+m1 end 2026-11-30T07:57:42.7742838-05:00 exit= samples=46 foreignSamples=0
+b1 clean+build variant=branch JsonSrcGenProjectPath=
+    0 Error(s)
+
+Time Elapsed 00:00:05.14
+b1 dll contains SkipDeepContainer=True SkipContainer=True IsEscapedQuote=False ReadToUnescapedQuote=True
+b1 verify: rows with WRONG/THROWS = 0
+b1 preflight foreign=0 waitedMin=0 cpu=18%
+b1 start 2026-11-30T07:57:49.3792757-05:00
+b1 foreign@7:58:09 AM: n=0 cpu=22% 
+b1 foreign@7:58:30 AM: n=0 cpu=12% 
+b1 foreign@7:58:50 AM: n=0 cpu=20% 
+b1 foreign@7:59:11 AM: n=0 cpu=23% 
+b1 foreign@7:59:31 AM: n=0 cpu=16% 
+b1 foreign@7:59:52 AM: n=0 cpu=19% 
+b1 foreign@8:00:12 AM: n=0 cpu=15% 
+b1 foreign@8:00:33 AM: n=0 cpu=19% 
+b1 foreign@8:00:53 AM: n=0 cpu=34% 
+b1 foreign@8:01:14 AM: n=0 cpu=35% 
+b1 foreign@8:01:34 AM: n=0 cpu=16% 
+b1 foreign@8:01:55 AM: n=0 cpu=26% 
+b1 foreign@8:02:15 AM: n=0 cpu=18% 
+b1 foreign@8:02:36 AM: n=0 cpu=24% 
+b1 foreign@8:02:56 AM: n=0 cpu=39% 
+b1 foreign@8:03:17 AM: n=0 cpu=33% 
+b1 foreign@8:03:38 AM: n=0 cpu=36% 
+b1 foreign@8:03:58 AM: n=0 cpu=28% 
+b1 foreign@8:04:19 AM: n=0 cpu=23% 
+b1 foreign@8:04:39 AM: n=0 cpu=29% 
+b1 foreign@8:05:00 AM: n=0 cpu=20% 
+b1 foreign@8:05:20 AM: n=0 cpu=15% 
+b1 foreign@8:05:41 AM: n=0 cpu=28% 
+b1 foreign@8:06:03 AM: n=0 cpu=40% 
+b1 foreign@8:06:27 AM: n=0 cpu=63% 
+b1 foreign@8:06:58 AM: n=0 cpu=66% 
+b1 foreign@8:07:20 AM: n=0 cpu=33% 
+b1 foreign@8:07:40 AM: n=0 cpu=49% 
+b1 foreign@8:08:02 AM: n=0 cpu=54% 
+b1 foreign@8:08:23 AM: n=0 cpu=48% 
+b1 foreign@8:08:44 AM: n=0 cpu=49% 
+b1 foreign@8:09:05 AM: n=0 cpu=42% 
+b1 foreign@8:09:26 AM: n=0 cpu=54% 
+b1 foreign@8:09:47 AM: n=0 cpu=34% 
+b1 foreign@8:10:07 AM: n=0 cpu=24% 
+b1 foreign@8:10:29 AM: n=0 cpu=54% 
+b1 foreign@8:10:50 AM: n=0 cpu=52% 
+b1 foreign@8:11:13 AM: n=0 cpu=46% 
+b1 foreign@8:11:34 AM: n=0 cpu=40% 
+b1 foreign@8:11:56 AM: n=0 cpu=51% 
+b1 foreign@8:12:17 AM: n=0 cpu=18% 
+b1 foreign@8:12:39 AM: n=0 cpu=53% 
+b1 foreign@8:13:04 AM: n=0 cpu=51% 
+b1 foreign@8:13:26 AM: n=0 cpu=48% 
+b1 foreign@8:13:48 AM: n=0 cpu=51% 
+b1 foreign@8:14:09 AM: n=0 cpu=55% 
+b1 foreign@8:14:29 AM: n=0 cpu=17% 
+b1 foreign@8:14:50 AM: n=0 cpu=22% 
+b1 end 2026-11-30T08:14:50.0391991-05:00 exit= samples=48 foreignSamples=0
+m2 clean+build variant=master JsonSrcGenProjectPath=C:\repos\.local\jsg50-master\JsonSrcGen\JsonSrcGen.csproj
+    0 Error(s)
+
+Time Elapsed 00:00:03.90
+m2 dll contains SkipDeepContainer=False SkipContainer=False IsEscapedQuote=False ReadToUnescapedQuote=False
+m2 verify: rows with WRONG/THROWS = 4
+m2 preflight foreign=0 waitedMin=0 cpu=14%
+m2 start 2026-11-30T08:14:55.3226189-05:00
+m2 foreign@8:15:15 AM: n=0 cpu=18% 
+m2 foreign@8:15:36 AM: n=0 cpu=11% 
+m2 foreign@8:15:56 AM: n=0 cpu=23% 
+m2 foreign@8:16:17 AM: n=0 cpu=19% 
+m2 foreign@8:16:37 AM: n=0 cpu=22% 
+m2 foreign@8:16:58 AM: n=0 cpu=38% 
+m2 foreign@8:17:19 AM: n=0 cpu=68% 
+m2 foreign@8:17:41 AM: n=0 cpu=54% 
+m2 foreign@8:18:01 AM: n=0 cpu=47% 
+m2 foreign@8:18:22 AM: n=0 cpu=24% 
+m2 foreign@8:18:42 AM: n=0 cpu=30% 
+m2 foreign@8:19:03 AM: n=0 cpu=28% 
+m2 foreign@8:19:23 AM: n=0 cpu=24% 
+m2 foreign@8:19:44 AM: n=0 cpu=27% 
+m2 foreign@8:20:06 AM: n=0 cpu=69% 
+m2 foreign@8:20:27 AM: n=0 cpu=53% 
+m2 foreign@8:20:47 AM: n=0 cpu=26% 
+m2 foreign@8:21:08 AM: n=0 cpu=36% 
+m2 foreign@8:21:29 AM: n=0 cpu=52% 
+m2 foreign@8:21:49 AM: n=0 cpu=17% 
+m2 foreign@8:22:10 AM: n=0 cpu=16% 
+m2 foreign@8:22:30 AM: n=0 cpu=29% 
+m2 foreign@8:22:51 AM: n=0 cpu=15% 
+m2 foreign@8:23:14 AM: n=0 cpu=40% 
+m2 foreign@8:23:36 AM: n=0 cpu=51% 
+m2 foreign@8:23:56 AM: n=0 cpu=21% 
+m2 foreign@8:24:17 AM: n=0 cpu=28% 
+m2 foreign@8:24:37 AM: n=0 cpu=21% 
+m2 foreign@8:24:58 AM: n=0 cpu=54% 
+m2 foreign@8:25:19 AM: n=0 cpu=41% 
+m2 foreign@8:25:40 AM: n=0 cpu=22% 
+m2 foreign@8:26:00 AM: n=0 cpu=28% 
+m2 foreign@8:26:21 AM: n=0 cpu=37% 
+m2 foreign@8:26:41 AM: n=0 cpu=24% 
+m2 foreign@8:27:02 AM: n=0 cpu=38% 
+m2 foreign@8:27:23 AM: n=0 cpu=24% 
+m2 foreign@8:27:43 AM: n=0 cpu=43% 
+m2 foreign@8:28:04 AM: n=0 cpu=26% 
+m2 foreign@8:28:24 AM: n=0 cpu=40% 
+m2 foreign@8:28:45 AM: n=0 cpu=18% 
+m2 foreign@8:29:05 AM: n=0 cpu=25% 
+m2 foreign@8:29:26 AM: n=0 cpu=22% 
+m2 foreign@8:29:47 AM: n=0 cpu=19% 
+m2 foreign@8:30:07 AM: n=0 cpu=29% 
+m2 foreign@8:30:28 AM: n=0 cpu=28% 
+m2 foreign@8:30:49 AM: n=0 cpu=48% 
+m2 foreign@8:31:14 AM: n=0 cpu=48% 
+m2 foreign@8:31:36 AM: n=0 cpu=61% 
+m2 foreign@8:31:57 AM: n=0 cpu=34% 
+m2 foreign@8:32:18 AM: n=0 cpu=69% 
+m2 end 2026-11-30T08:32:18.8480387-05:00 exit= samples=50 foreignSamples=0
+b2 clean+build variant=branch JsonSrcGenProjectPath=
+    0 Error(s)
+
+Time Elapsed 00:00:09.24
+b2 dll contains SkipDeepContainer=True SkipContainer=True IsEscapedQuote=False ReadToUnescapedQuote=True
+b2 verify: rows with WRONG/THROWS = 0
+b2 preflight foreign=0 waitedMin=0 cpu=46%
+b2 start 2026-11-30T08:32:33.3300848-05:00
+b2 foreign@8:32:55 AM: n=0 cpu=45% 
+b2 foreign@8:33:17 AM: n=0 cpu=51% 
+b2 foreign@8:33:39 AM: n=0 cpu=54% 
+b2 foreign@8:33:59 AM: n=0 cpu=24% 
+b2 foreign@8:34:21 AM: n=0 cpu=42% 
+b2 foreign@8:34:44 AM: n=0 cpu=51% 
+b2 foreign@8:35:05 AM: n=0 cpu=50% 
+b2 foreign@8:35:26 AM: n=0 cpu=49% 
+b2 foreign@8:35:46 AM: n=0 cpu=23% 
+b2 foreign@8:36:07 AM: n=0 cpu=20% 
+b2 foreign@8:36:27 AM: n=0 cpu=23% 
+b2 foreign@8:36:48 AM: n=0 cpu=31% 
+b2 foreign@8:37:09 AM: n=0 cpu=57% 
+b2 foreign@8:37:30 AM: n=0 cpu=48% 
+b2 foreign@8:37:51 AM: n=0 cpu=52% 
+b2 foreign@8:38:11 AM: n=0 cpu=35% 
+b2 foreign@8:38:32 AM: n=0 cpu=36% 
+b2 foreign@8:38:53 AM: n=0 cpu=25% 
+b2 foreign@8:39:14 AM: n=0 cpu=29% 
+b2 foreign@8:39:36 AM: n=0 cpu=49% 
+b2 foreign@8:39:56 AM: n=0 cpu=30% 
+b2 foreign@8:40:17 AM: n=0 cpu=15% 
+b2 foreign@8:40:37 AM: n=0 cpu=11% 
+b2 foreign@8:40:58 AM: n=0 cpu=33% 
+b2 foreign@8:41:18 AM: n=0 cpu=13% 
+b2 foreign@8:41:39 AM: n=0 cpu=20% 
+b2 foreign@8:41:59 AM: n=0 cpu=13% 
+b2 foreign@8:42:20 AM: n=0 cpu=11% 
+b2 foreign@8:42:40 AM: n=0 cpu=10% 
+b2 foreign@8:43:01 AM: n=0 cpu=26% 
+b2 foreign@8:43:21 AM: n=0 cpu=10% 
+b2 foreign@8:43:42 AM: n=0 cpu=20% 
+b2 foreign@8:44:02 AM: n=0 cpu=27% 
+b2 foreign@8:44:23 AM: n=0 cpu=12% 
+b2 foreign@8:44:43 AM: n=0 cpu=20% 
+b2 foreign@8:45:04 AM: n=0 cpu=12% 
+b2 foreign@8:45:24 AM: n=0 cpu=14% 
+b2 foreign@8:45:45 AM: n=0 cpu=21% 
+b2 foreign@8:46:05 AM: n=0 cpu=25% 
+b2 foreign@8:46:25 AM: n=0 cpu=12% 
+b2 foreign@8:46:46 AM: n=0 cpu=21% 
+b2 foreign@8:47:06 AM: n=0 cpu=17% 
+b2 foreign@8:47:27 AM: n=0 cpu=24% 
+b2 foreign@8:47:47 AM: n=0 cpu=29% 
+b2 foreign@8:48:08 AM: n=0 cpu=22% 
+b2 foreign@8:48:28 AM: n=0 cpu=22% 
+b2 foreign@8:48:49 AM: n=0 cpu=18% 
+b2 foreign@8:49:09 AM: n=0 cpu=27% 
+b2 foreign@8:49:30 AM: n=0 cpu=10% 
+b2 foreign@8:49:50 AM: n=0 cpu=15% 
+b2 foreign@8:50:11 AM: n=0 cpu=10% 
+b2 foreign@8:50:31 AM: n=0 cpu=13% 
+b2 foreign@8:50:52 AM: n=0 cpu=13% 
+b2 end 2026-11-30T08:50:52.1199410-05:00 exit= samples=53 foreignSamples=0
+m3 clean+build variant=master JsonSrcGenProjectPath=C:\repos\.local\jsg50-master\JsonSrcGen\JsonSrcGen.csproj
+    0 Error(s)
+
+Time Elapsed 00:00:03.03
+m3 dll contains SkipDeepContainer=False SkipContainer=False IsEscapedQuote=False ReadToUnescapedQuote=False
+m3 verify: rows with WRONG/THROWS = 4
+m3 preflight foreign=0 waitedMin=0 cpu=19%
+m3 start 2026-11-30T08:50:56.3899083-05:00
+m3 foreign@8:51:16 AM: n=0 cpu=15% 
+m3 foreign@8:51:37 AM: n=0 cpu=16% 
+m3 foreign@8:51:57 AM: n=0 cpu=9% 
+m3 foreign@8:52:18 AM: n=0 cpu=12% 
+m3 foreign@8:52:38 AM: n=0 cpu=14% 
+m3 foreign@8:52:59 AM: n=0 cpu=15% 
+m3 foreign@8:53:19 AM: n=0 cpu=11% 
+m3 foreign@8:53:40 AM: n=0 cpu=11% 
+m3 foreign@8:54:00 AM: n=0 cpu=26% 
+m3 foreign@8:54:21 AM: n=0 cpu=10% 
+m3 foreign@8:54:41 AM: n=0 cpu=26% 
+m3 foreign@8:55:02 AM: n=0 cpu=30% 
+m3 foreign@8:55:22 AM: n=0 cpu=15% 
+m3 foreign@8:55:44 AM: n=0 cpu=14% 
+m3 foreign@8:56:04 AM: n=0 cpu=15% 
+m3 foreign@8:56:25 AM: n=0 cpu=14% 
+m3 foreign@8:56:45 AM: n=0 cpu=18% 
+m3 foreign@8:57:06 AM: n=0 cpu=19% 
+m3 foreign@8:57:26 AM: n=0 cpu=14% 
+m3 foreign@8:57:47 AM: n=0 cpu=21% 
+m3 foreign@8:58:07 AM: n=0 cpu=14% 
+m3 foreign@8:58:27 AM: n=0 cpu=16% 
+m3 foreign@8:58:48 AM: n=0 cpu=18% 
+m3 foreign@8:59:08 AM: n=0 cpu=27% 
+m3 foreign@8:59:29 AM: n=0 cpu=12% 
+m3 foreign@8:59:49 AM: n=0 cpu=29% 
+m3 foreign@9:00:10 AM: n=0 cpu=28% 
+m3 foreign@9:00:30 AM: n=0 cpu=20% 
+m3 foreign@9:00:51 AM: n=0 cpu=23% 
+m3 foreign@9:01:11 AM: n=0 cpu=22% 
+m3 foreign@9:01:32 AM: n=0 cpu=24% 
+m3 foreign@9:01:52 AM: n=0 cpu=27% 
+m3 foreign@9:02:13 AM: n=0 cpu=22% 
+m3 foreign@9:02:33 AM: n=0 cpu=14% 
+m3 foreign@9:02:54 AM: n=0 cpu=31% 
+m3 foreign@9:03:14 AM: n=0 cpu=18% 
+m3 foreign@9:03:35 AM: n=0 cpu=21% 
+m3 foreign@9:03:55 AM: n=0 cpu=23% 
+m3 foreign@9:04:16 AM: n=0 cpu=13% 
+m3 foreign@9:04:36 AM: n=0 cpu=20% 
+m3 foreign@9:04:57 AM: n=0 cpu=19% 
+m3 foreign@9:05:17 AM: n=0 cpu=26% 
+m3 foreign@9:05:37 AM: n=0 cpu=19% 
+m3 foreign@9:05:58 AM: n=0 cpu=24% 
+m3 foreign@9:06:18 AM: n=0 cpu=14% 
+m3 foreign@9:06:39 AM: n=0 cpu=14% 
+m3 foreign@9:06:59 AM: n=0 cpu=24% 
+m3 end 2026-11-30T09:06:59.7597155-05:00 exit= samples=47 foreignSamples=0
+b3 clean+build variant=branch JsonSrcGenProjectPath=
+    0 Error(s)
+
+Time Elapsed 00:00:02.70
+b3 dll contains SkipDeepContainer=True SkipContainer=True IsEscapedQuote=False ReadToUnescapedQuote=True
+b3 verify: rows with WRONG/THROWS = 0
+b3 preflight foreign=0 waitedMin=0 cpu=20%
+b3 start 2026-11-30T09:07:03.6742237-05:00
+b3 foreign@9:07:24 AM: n=0 cpu=16% 
+b3 foreign@9:07:44 AM: n=0 cpu=22% 
+b3 foreign@9:08:05 AM: n=0 cpu=25% 
+b3 foreign@9:08:25 AM: n=0 cpu=18% 
+b3 foreign@9:08:46 AM: n=0 cpu=20% 
+b3 foreign@9:09:06 AM: n=0 cpu=22% 
+b3 foreign@9:09:27 AM: n=0 cpu=24% 
+b3 foreign@9:09:47 AM: n=0 cpu=23% 
+b3 foreign@9:10:08 AM: n=0 cpu=25% 
+b3 foreign@9:10:28 AM: n=0 cpu=16% 
+b3 foreign@9:10:49 AM: n=0 cpu=24% 
+b3 foreign@9:11:09 AM: n=0 cpu=18% 
+b3 foreign@9:11:29 AM: n=0 cpu=19% 
+b3 foreign@9:11:51 AM: n=0 cpu=24% 
+b3 foreign@9:12:11 AM: n=0 cpu=13% 
+b3 foreign@9:12:32 AM: n=0 cpu=16% 
+b3 foreign@9:12:52 AM: n=0 cpu=21% 
+b3 foreign@9:13:13 AM: n=0 cpu=13% 
+b3 foreign@9:13:33 AM: n=0 cpu=21% 
+b3 foreign@9:13:54 AM: n=0 cpu=15% 
+b3 foreign@9:14:14 AM: n=0 cpu=20% 
+b3 foreign@9:14:35 AM: n=0 cpu=13% 
+b3 foreign@9:14:55 AM: n=0 cpu=19% 
+b3 foreign@9:15:16 AM: n=0 cpu=11% 
+b3 foreign@9:15:36 AM: n=0 cpu=17% 
+b3 foreign@9:15:57 AM: n=0 cpu=22% 
+b3 foreign@9:16:17 AM: n=0 cpu=23% 
+b3 foreign@9:16:38 AM: n=0 cpu=15% 
+b3 foreign@9:16:58 AM: n=0 cpu=23% 
+b3 foreign@9:17:19 AM: n=0 cpu=30% 
+b3 foreign@9:17:39 AM: n=0 cpu=14% 
+b3 foreign@9:18:00 AM: n=0 cpu=10% 
+b3 foreign@9:18:20 AM: n=0 cpu=19% 
+b3 foreign@9:18:41 AM: n=0 cpu=11% 
+b3 foreign@9:19:01 AM: n=0 cpu=23% 
+b3 foreign@9:19:21 AM: n=0 cpu=25% 
+b3 foreign@9:19:42 AM: n=0 cpu=20% 
+b3 foreign@9:20:02 AM: n=0 cpu=22% 
+b3 foreign@9:20:23 AM: n=0 cpu=17% 
+b3 foreign@9:20:43 AM: n=0 cpu=19% 
+b3 foreign@9:21:04 AM: n=0 cpu=24% 
+b3 foreign@9:21:24 AM: n=0 cpu=18% 
+b3 foreign@9:21:45 AM: n=0 cpu=23% 
+b3 foreign@9:22:05 AM: n=0 cpu=27% 
+b3 foreign@9:22:26 AM: n=0 cpu=16% 
+b3 foreign@9:22:46 AM: n=0 cpu=29% 
+b3 foreign@9:23:07 AM: n=0 cpu=21% 
+b3 foreign@9:23:27 AM: n=0 cpu=15% 
+b3 foreign@9:23:48 AM: n=0 cpu=23% 
+b3 end 2026-11-30T09:23:48.0436882-05:00 exit= samples=49 foreignSamples=0
+f1 clean+build variant=master JsonSrcGenProjectPath=C:\repos\.local\jsg50-master\JsonSrcGen\JsonSrcGen.csproj
+    0 Error(s)
+
+Time Elapsed 00:00:03.01
+f1 dll contains SkipDeepContainer=False SkipContainer=False IsEscapedQuote=False ReadToUnescapedQuote=False
+f1 verify: rows with WRONG/THROWS = 4
+f1 preflight foreign=0 waitedMin=0 cpu=15%
+f1 start 2026-11-30T09:23:52.2242055-05:00
+f1 foreign@9:24:12 AM: n=0 cpu=19% 
+f1 foreign@9:24:33 AM: n=0 cpu=19% 
+f1 foreign@9:24:53 AM: n=0 cpu=16% 
+f1 foreign@9:25:14 AM: n=0 cpu=13% 
+f1 foreign@9:25:34 AM: n=0 cpu=12% 
+f1 foreign@9:25:54 AM: n=0 cpu=13% 
+f1 foreign@9:26:15 AM: n=0 cpu=11% 
+f1 foreign@9:26:35 AM: n=0 cpu=19% 
+f1 foreign@9:26:56 AM: n=0 cpu=23% 
+f1 foreign@9:27:16 AM: n=0 cpu=22% 
+f1 foreign@9:27:37 AM: n=0 cpu=15% 
+f1 foreign@9:27:58 AM: n=0 cpu=21% 
+f1 foreign@9:28:19 AM: n=0 cpu=18% 
+f1 foreign@9:28:39 AM: n=0 cpu=14% 
+f1 foreign@9:29:00 AM: n=0 cpu=21% 
+f1 foreign@9:29:20 AM: n=0 cpu=13% 
+f1 foreign@9:29:41 AM: n=0 cpu=18% 
+f1 foreign@9:30:01 AM: n=0 cpu=23% 
+f1 foreign@9:30:22 AM: n=0 cpu=18% 
+f1 foreign@9:30:42 AM: n=0 cpu=20% 
+f1 foreign@9:31:03 AM: n=0 cpu=18% 
+f1 foreign@9:31:23 AM: n=0 cpu=18% 
+f1 foreign@9:31:43 AM: n=0 cpu=20% 
+f1 foreign@9:32:04 AM: n=0 cpu=19% 
+f1 foreign@9:32:24 AM: n=0 cpu=31% 
+f1 foreign@9:32:45 AM: n=0 cpu=13% 
+f1 foreign@9:33:05 AM: n=0 cpu=19% 
+f1 foreign@9:33:26 AM: n=0 cpu=13% 
+f1 foreign@9:33:46 AM: n=0 cpu=16% 
+f1 foreign@9:34:07 AM: n=0 cpu=20% 
+f1 foreign@9:34:27 AM: n=0 cpu=15% 
+f1 foreign@9:34:48 AM: n=0 cpu=22% 
+f1 foreign@9:35:08 AM: n=0 cpu=25% 
+f1 foreign@9:35:29 AM: n=0 cpu=11% 
+f1 foreign@9:35:49 AM: n=0 cpu=20% 
+f1 foreign@9:36:10 AM: n=0 cpu=22% 
+f1 foreign@9:36:30 AM: n=0 cpu=21% 
+f1 foreign@9:36:51 AM: n=0 cpu=22% 
+f1 foreign@9:37:11 AM: n=0 cpu=9% 
+f1 foreign@9:37:32 AM: n=0 cpu=10% 
+f1 foreign@9:37:52 AM: n=0 cpu=20% 
+f1 foreign@9:38:13 AM: n=0 cpu=29% 
+f1 foreign@9:38:33 AM: n=0 cpu=16% 
+f1 foreign@9:38:53 AM: n=0 cpu=24% 
+f1 foreign@9:39:14 AM: n=0 cpu=29% 
+f1 foreign@9:39:34 AM: n=0 cpu=17% 
+f1 foreign@9:39:55 AM: n=0 cpu=30% 
+f1 end 2026-11-30T09:39:55.3858860-05:00 exit= samples=47 foreignSamples=0
+f2 clean+build variant=master JsonSrcGenProjectPath=C:\repos\.local\jsg50-master\JsonSrcGen\JsonSrcGen.csproj
+    0 Error(s)
+
+Time Elapsed 00:00:03.15
+f2 dll contains SkipDeepContainer=False SkipContainer=False IsEscapedQuote=False ReadToUnescapedQuote=False
+f2 verify: rows with WRONG/THROWS = 4
+f2 preflight foreign=0 waitedMin=0 cpu=19%
+f2 start 2026-11-30T09:39:59.8916740-05:00
+f2 foreign@9:40:20 AM: n=0 cpu=17% 
+f2 foreign@9:40:40 AM: n=0 cpu=15% 
+f2 foreign@9:41:01 AM: n=0 cpu=28% 
+f2 foreign@9:41:21 AM: n=0 cpu=12% 
+f2 foreign@9:41:42 AM: n=0 cpu=19% 
+f2 foreign@9:42:02 AM: n=0 cpu=22% 
+f2 foreign@9:42:23 AM: n=0 cpu=20% 
+f2 foreign@9:42:43 AM: n=0 cpu=30% 
+f2 foreign@9:43:04 AM: n=0 cpu=46% 
+f2 foreign@9:43:25 AM: n=0 cpu=50% 
+f2 foreign@9:43:46 AM: n=0 cpu=53% 
+f2 foreign@9:44:08 AM: n=0 cpu=27% 
+f2 foreign@9:44:29 AM: n=0 cpu=26% 
+f2 foreign@9:44:50 AM: n=0 cpu=41% 
+f2 foreign@9:45:11 AM: n=0 cpu=86% 
+f2 foreign@9:45:32 AM: n=0 cpu=23% 
+f2 foreign@9:45:52 AM: n=0 cpu=25% 
+f2 foreign@9:46:13 AM: n=0 cpu=29% 
+f2 foreign@9:46:33 AM: n=0 cpu=16% 
+f2 foreign@9:46:54 AM: n=0 cpu=24% 
+f2 foreign@9:47:14 AM: n=0 cpu=18% 
+f2 foreign@9:47:36 AM: n=0 cpu=49% 
+f2 foreign@9:47:59 AM: n=0 cpu=68% 
+f2 foreign@9:48:21 AM: n=0 cpu=61% 
+f2 foreign@9:48:43 AM: n=0 cpu=52% 
+f2 foreign@9:49:07 AM: n=0 cpu=61% 
+f2 foreign@9:49:29 AM: n=0 cpu=49% 
+f2 foreign@9:49:50 AM: n=0 cpu=53% 
+f2 foreign@9:50:11 AM: n=0 cpu=57% 
+f2 foreign@9:50:32 AM: n=0 cpu=54% 
+f2 foreign@9:50:53 AM: n=0 cpu=34% 
+f2 foreign@9:51:13 AM: n=0 cpu=36% 
+f2 foreign@9:51:34 AM: n=0 cpu=26% 
+f2 foreign@9:51:55 AM: n=0 cpu=50% 
+f2 foreign@9:52:16 AM: n=0 cpu=26% 
+f2 foreign@9:52:36 AM: n=0 cpu=13% 
+f2 foreign@9:52:57 AM: n=0 cpu=33% 
+f2 foreign@9:53:17 AM: n=0 cpu=22% 
+f2 foreign@9:53:38 AM: n=0 cpu=15% 
+f2 foreign@9:53:58 AM: n=0 cpu=27% 
+f2 foreign@9:54:19 AM: n=0 cpu=32% 
+f2 foreign@9:54:39 AM: n=0 cpu=37% 
+f2 foreign@9:55:00 AM: n=0 cpu=24% 
+f2 foreign@9:55:21 AM: n=0 cpu=32% 
+f2 foreign@9:55:41 AM: n=0 cpu=12% 
+f2 foreign@9:56:02 AM: n=0 cpu=25% 
+f2 foreign@9:56:22 AM: n=0 cpu=20% 
+f2 foreign@9:56:43 AM: n=0 cpu=10% 
+f2 foreign@9:57:03 AM: n=0 cpu=22% 
+f2 foreign@9:57:24 AM: n=0 cpu=17% 
+f2 foreign@9:57:44 AM: n=0 cpu=17% 
+f2 end 2026-11-30T09:57:44.4989547-05:00 exit= samples=51 foreignSamples=0
+B1 done 2026-11-30T09:57:44.5089963-05:00
