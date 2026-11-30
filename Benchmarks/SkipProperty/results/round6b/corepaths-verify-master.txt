@@ -1,0 +1,16 @@
+﻿== Deserialize correctness (known fields must equal expected after skipping the unknown property) ==
+Small_1     None_Control   utf8: OK   string: OK
+Small_1     Scalar         utf8: OK   string: OK
+Small_1     EscapedString  utf8: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)   string: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)
+Small_1     IntArray       utf8: OK   string: OK
+Small_1     ObjectArray    utf8: WRONG (item 0: Id=0 Name=null Price=0 Active=False)   string: WRONG (item 0: Id=0 Name=null Price=0 Active=False)
+Small_1     NestedObject   utf8: OK   string: OK
+Large_1000  None_Control   utf8: OK   string: OK
+Large_1000  Scalar         utf8: OK   string: OK
+Large_1000  EscapedString  utf8: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)   string: WRONG (item 0: Id=0 Name=null Price=0.5 Active=True)
+Large_1000  IntArray       utf8: OK   string: OK
+Large_1000  ObjectArray    utf8: WRONG (count 1 != 1000)   string: WRONG (count 1 != 1000)
+Large_1000  NestedObject   utf8: OK   string: OK
+== ToJsonUtf8 round-trip (UTF-8 bytes decode to the same strings) ==
+Ascii: OK (248451 bytes)
+Cyrillic: OK (408451 bytes)

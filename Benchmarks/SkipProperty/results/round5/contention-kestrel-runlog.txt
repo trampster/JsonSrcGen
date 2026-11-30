@@ -1,0 +1,63 @@
+BUILD 2026-11-29T09:45:38.7279148-05:00
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.71
+kestrel preflight foreign=0 waitedMin=0
+kestrel start 2026-11-29T09:45:43.3698335-05:00
+kestrel foreign@9:46:04 AM: n=0 
+kestrel foreign@9:46:25 AM: n=0 
+kestrel foreign@9:46:45 AM: n=0 
+kestrel foreign@9:47:07 AM: n=0 
+kestrel foreign@9:47:27 AM: n=0 
+kestrel foreign@9:47:48 AM: n=0 
+kestrel foreign@9:48:09 AM: n=0 
+kestrel foreign@9:48:30 AM: n=0 
+kestrel foreign@9:48:51 AM: n=0 
+kestrel foreign@9:49:13 AM: n=0 
+kestrel foreign@9:49:35 AM: n=0 
+kestrel foreign@9:49:55 AM: n=0 
+kestrel foreign@9:50:16 AM: n=0 
+kestrel foreign@9:50:37 AM: n=0 
+kestrel foreign@9:50:58 AM: n=0 
+kestrel foreign@9:51:20 AM: n=0 
+kestrel foreign@9:51:40 AM: n=0 
+kestrel foreign@9:52:02 AM: n=0 
+kestrel foreign@9:52:22 AM: n=0 
+kestrel foreign@9:52:44 AM: n=0 
+kestrel foreign@9:53:04 AM: n=0 
+kestrel foreign@9:53:26 AM: n=0 
+kestrel foreign@9:53:47 AM: n=0 
+kestrel foreign@9:54:08 AM: n=0 
+kestrel foreign@9:54:28 AM: n=0 
+kestrel foreign@9:54:49 AM: n=0 
+kestrel foreign@9:55:09 AM: n=0 
+kestrel foreign@9:55:30 AM: n=0 
+kestrel foreign@9:55:50 AM: n=0 
+kestrel foreign@9:56:10 AM: n=0 
+kestrel foreign@9:56:31 AM: n=0 
+kestrel foreign@9:56:51 AM: n=0 
+kestrel foreign@9:57:11 AM: n=0 
+kestrel foreign@9:57:32 AM: n=0 
+kestrel foreign@9:57:52 AM: n=0 
+kestrel foreign@9:58:12 AM: n=0 
+kestrel foreign@9:58:32 AM: n=0 
+kestrel foreign@9:58:53 AM: n=0 
+kestrel foreign@9:59:13 AM: n=0 
+kestrel foreign@9:59:34 AM: n=0 
+kestrel foreign@9:59:54 AM: n=0 
+kestrel foreign@10:00:15 AM: n=0 
+kestrel foreign@10:00:35 AM: n=0 
+kestrel foreign@10:00:56 AM: n=0 
+kestrel foreign@10:01:16 AM: n=0 
+kestrel foreign@10:01:36 AM: n=0 
+kestrel foreign@10:01:57 AM: n=0 
+kestrel foreign@10:02:17 AM: n=0 
+kestrel foreign@10:02:37 AM: n=0 
+kestrel foreign@10:02:58 AM: n=0 
+kestrel foreign@10:03:18 AM: n=0 
+kestrel foreign@10:03:39 AM: n=0 
+kestrel foreign@10:03:59 AM: n=0 
+kestrel foreign@10:04:20 AM: n=0 
+kestrel end 2026-11-29T10:04:20.0131714-05:00
+ALLDONE

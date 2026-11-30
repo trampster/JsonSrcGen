@@ -1,0 +1,36 @@
+RUN 1 master preflight foreign=0 waitedMin=0 start 2026-11-29T18:15:16.1337627-05:00
+RUN 1 foreign@6:20:24 PM: 17948 "dotnet" CorePaths-MediumRun-1.dll --anonymousPipes 1528 1420 --benchmarkName "CorePaths.CoreDeserialize.String(Size: Small_1, Extra: IntArr
+RUN 1 master end exit= samples=47 foreignSamples=1 2026-11-29T18:31:25.8280016-05:00
+RUN 2 branch preflight foreign=0 waitedMin=0 start 2026-11-29T18:31:26.2056254-05:00
+RUN 2 branch end exit= samples=41 foreignSamples=0 2026-11-29T18:45:32.6650499-05:00
+RUN 3 master preflight foreign=0 waitedMin=0 start 2026-11-29T18:45:33.0404166-05:00
+RUN 3 master end exit= samples=48 foreignSamples=0 2026-11-29T19:02:02.5196830-05:00
+RUN 4 branch preflight foreign=0 waitedMin=0 start 2026-11-29T19:02:02.9064903-05:00
+RUN 4 branch end exit= samples=41 foreignSamples=0 2026-11-29T19:16:11.1435254-05:00
+CHAIN DONE 2026-11-29T19:16:11.2086270-05:00
+RUN 5 master preflight foreign=0 waitedMin=0 start 2026-11-29T20:16:30.6919521-05:00
+RUN 5 master end exit= samples=49 foreignSamples=0 2026-11-29T20:33:23.4779686-05:00
+RUN 6 S8 preflight foreign=0 waitedMin=0 start 2026-11-29T20:33:24.0669028-05:00
+RUN 6 S8 end exit= samples=39 foreignSamples=0 2026-11-29T20:46:40.7933026-05:00
+RUN 7 S1 preflight foreign=0 waitedMin=0 start 2026-11-29T20:46:41.2532888-05:00
+RUN 7 S1 end exit= samples=39 foreignSamples=0 2026-11-29T20:59:58.2295646-05:00
+RUN 8 master preflight foreign=0 waitedMin=0 start 2026-11-29T20:59:58.7495079-05:00
+RUN 8 master end exit= samples=38 foreignSamples=0 2026-11-29T21:12:54.0757936-05:00
+RUN 9 S1 preflight foreign=0 waitedMin=0 start 2026-11-29T21:12:54.5560956-05:00
+RUN 9 S1 end exit= samples=37 foreignSamples=0 2026-11-29T21:25:31.0458001-05:00
+RUN 10 S8 preflight foreign=0 waitedMin=0 start 2026-11-29T21:25:31.5196116-05:00
+RUN 10 S8 end exit= samples=36 foreignSamples=0 2026-11-29T21:37:46.7176255-05:00
+CHAIN2 DONE 2026-11-29T21:37:46.8476080-05:00
+CB RUN 1 baseline preflight foreign=0 waitedMin=0 start 2026-11-29T21:41:36.1367924-05:00
+CB RUN 1 baseline end exit= samples=20 foreignSamples=0 2026-11-29T21:48:23.7138898-05:00
+CB RUN 2 pr50e preflight foreign=0 waitedMin=0 start 2026-11-29T21:48:24.1915941-05:00
+CB RUN 2 pr50e end exit= samples=21 foreignSamples=0 2026-11-29T21:55:32.7339265-05:00
+CB RUN 3 baseline preflight foreign=0 waitedMin=0 start 2026-11-29T21:55:33.1632282-05:00
+CB RUN 3 baseline end exit= samples=19 foreignSamples=0 2026-11-29T22:02:10.1990888-05:00
+CB RUN 4 pr50e preflight foreign=0 waitedMin=0 start 2026-11-29T22:02:11.4592859-05:00
+CB RUN 4 pr50e end exit= samples=21 foreignSamples=0 2026-11-29T22:09:20.7077385-05:00
+CB CHAIN DONE 2026-11-29T22:09:20.7811691-05:00
+CB RUN 5 baseline preflight foreign=0 waitedMin=0 start 2026-11-29T22:09:36.3121560-05:00
+CB RUN 5 baseline end exit= samples=19 foreignSamples=0 2026-11-29T22:16:05.9339831-05:00
+CB RUN 6 pr50e preflight foreign=0 waitedMin=0 start 2026-11-29T22:16:32.3638476-05:00
+CB RUN 6 pr50e end exit= samples=21 foreignSamples=0 2026-11-29T22:23:41.4311594-05:00

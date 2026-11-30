@@ -905,31 +905,61 @@ namespace JsonSrcGen
 
         public static ReadOnlySpan<char> SkipProperty(this ReadOnlySpan<char> json)
         {
-            int numberOfOpenBrackets = 0;
-
-            bool inString = false;
-
+            // Skips exactly one JSON value and returns the remaining json, starting at the ',' or '}' that ends the value
+            // at depth 0. Tracks {} and [] depth; inside strings, a backslash escapes the next char.
+            // One switch per char outside strings and a tight loop over each string. The branches are predictable, so the
+            // caller can continue before the end position is known; a vectorized scan was measured slower in that context.
+            int depth = 0;
             for (int index = 0; index < json.Length; index++)
             {
                 var character = json[index];
+                if ((uint)(character - '-') <= (uint)('Z' - '-'))
+                {
+                    // '-' to 'Z' (digits, '.', ':', upper case letters) can never end or nest a value
+                    continue;
+                }
                 switch (character)
                 {
+                    case '\"':
+                        while (true)
+                        {
+                            index++;
+                            if ((uint)index >= (uint)json.Length)
+                            {
+                                throw new InvalidJsonException("Failed to find end of property", json);
+                            }
+                            char stringChar = json[index];
+                            if (stringChar == '\"')
+                            {
+                                break;
+                            }
+                            if (stringChar == '\\')
+                            {
+                                // the next char is escaped
+                                index++;
+                            }
+                        }
+                        break;
                     case '{':
-                        numberOfOpenBrackets++;
+                    case '[':
+                        depth++;
+                        break;
+                    case ']':
+                        if (depth > 0)
+                        {
+                            depth--;
+                        }
                         break;
                     case '}':
-                        if (numberOfOpenBrackets == 0)
+                        if (depth == 0)
                         {
                             //end of class that the property is in
                             return json.Slice(index);
                         }
-                        numberOfOpenBrackets--;
-                        break;
-                    case '\"':
-                        inString = !inString;
+                        depth--;
                         break;
                     case ',':
-                        if (numberOfOpenBrackets == 0 && !inString)
+                        if (depth == 0)
                         {
                             return json.Slice(index);
                         }

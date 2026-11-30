@@ -924,31 +924,156 @@ namespace JsonSrcGen
 
         public static ReadOnlySpan<byte> SkipProperty(this ReadOnlySpan<byte> json)
         {
-            int numberOfOpenBrackets = 0;
-
+            // Skips exactly one JSON value and returns the remaining json, starting at the ',' or '}' that ends the value
+            // at depth 0. Tracks {} and [] depth; inside strings, a backslash escapes the next byte.
+            int depth = 0;
             bool inString = false;
-
-            for (int index = 0; index < json.Length; index++)
+            int index = 0;
+#if NET7_0_OR_GREATER
+            if (System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated && json.Length >= 16)
+            {
+                // Vector path: classify 16 bytes at a time into bit masks and visit only the bytes that can change the state:
+                // outside strings quotes, brackets and (at depth 0) commas; inside strings quotes and backslashes.
+                ref byte start = ref System.Runtime.InteropServices.MemoryMarshal.GetReference(json);
+                bool skipFirst = false;
+                int block = 0;
+                int lastBlock = json.Length - 16;
+                do
+                {
+                    var v = System.Runtime.Intrinsics.Vector128.LoadUnsafe(ref start, (nuint)block);
+                    var quote = System.Runtime.Intrinsics.Vector128.Equals(v, System.Runtime.Intrinsics.Vector128.Create((byte)'\"'));
+                    // [ \ ] are 0x5B-0x5D and { | } are 0x7B-0x7D: (v | 0x20) - 0x7B < 3
+                    var brackets = System.Runtime.Intrinsics.Vector128.LessThan(
+                        (v | System.Runtime.Intrinsics.Vector128.Create((byte)0x20)) - System.Runtime.Intrinsics.Vector128.Create((byte)0x7B),
+                        System.Runtime.Intrinsics.Vector128.Create((byte)3));
+                    uint quotes = System.Runtime.Intrinsics.Vector128.ExtractMostSignificantBits(quote);
+                    uint strings = quotes | System.Runtime.Intrinsics.Vector128.ExtractMostSignificantBits(
+                        System.Runtime.Intrinsics.Vector128.Equals(v, System.Runtime.Intrinsics.Vector128.Create((byte)'\\')));
+                    uint nested = System.Runtime.Intrinsics.Vector128.ExtractMostSignificantBits(quote | brackets);
+                    uint commas = System.Runtime.Intrinsics.Vector128.ExtractMostSignificantBits(
+                        System.Runtime.Intrinsics.Vector128.Equals(v, System.Runtime.Intrinsics.Vector128.Create((byte)',')));
+                    uint active = inString ? strings : depth == 0 ? nested | commas : nested;
+                    if (skipFirst)
+                    {
+                        // the last byte of the previous block was a backslash inside a string
+                        active &= ~1u;
+                        skipFirst = false;
+                    }
+                    while (active != 0)
+                    {
+                        int bit = System.Numerics.BitOperations.TrailingZeroCount(active);
+                        uint above = unchecked((uint)(-2 << bit));
+                        byte c = Unsafe.Add(ref start, block + bit);
+                        if (inString)
+                        {
+                            if (c == (byte)'\"')
+                            {
+                                inString = false;
+                                active = (depth == 0 ? nested | commas : nested) & above;
+                            }
+                            else
+                            {
+                                // backslash: the next byte is escaped
+                                active = strings & unchecked((uint)(-4 << bit));
+                                skipFirst = bit == 15;
+                            }
+                            continue;
+                        }
+                        switch (c)
+                        {
+                            case (byte)'\"':
+                                {
+                                    // most strings end in the same block without escapes: go straight past the closing quote
+                                    uint rest = strings & above;
+                                    uint first = rest & (0u - rest);
+                                    if ((first & quotes) != 0)
+                                    {
+                                        active = (depth == 0 ? nested | commas : nested) & (0u - (first << 1));
+                                    }
+                                    else
+                                    {
+                                        inString = true;
+                                        active = rest;
+                                    }
+                                }
+                                break;
+                            case (byte)'{':
+                            case (byte)'[':
+                                depth++;
+                                active = nested & above;
+                                break;
+                            case (byte)']':
+                                if (depth > 0)
+                                {
+                                    depth--;
+                                }
+                                active = (depth == 0 ? nested | commas : nested) & above;
+                                break;
+                            case (byte)'}':
+                                if (depth == 0)
+                                {
+                                    //end of class that the property is in
+                                    return json.Slice(block + bit);
+                                }
+                                depth--;
+                                active = (depth == 0 ? nested | commas : nested) & above;
+                                break;
+                            case (byte)',':
+                                // commas are only visited at depth 0
+                                return json.Slice(block + bit);
+                            default:
+                                // '\\' or '|' outside a string (not valid JSON there)
+                                active &= above;
+                                break;
+                        }
+                    }
+                    block += 16;
+                }
+                while (block <= lastBlock);
+                index = skipFirst ? block + 1 : block;
+            }
+#endif
+            // Scalar path: the tail (fewer than 16 bytes left), short input, or no vector hardware.
+            for (; index < json.Length; index++)
             {
                 var character = json[index];
+                if (inString)
+                {
+                    if (character == (byte)'\\')
+                    {
+                        index++;
+                    }
+                    else if (character == (byte)'\"')
+                    {
+                        inString = false;
+                    }
+                    continue;
+                }
                 switch (character)
                 {
+                    case (byte)'\"':
+                        inString = true;
+                        break;
                     case (byte)'{':
-                        numberOfOpenBrackets++;
+                    case (byte)'[':
+                        depth++;
+                        break;
+                    case (byte)']':
+                        if (depth > 0)
+                        {
+                            depth--;
+                        }
                         break;
                     case (byte)'}':
-                        if (numberOfOpenBrackets == 0)
+                        if (depth == 0)
                         {
                             //end of class that the property is in
                             return json.Slice(index);
                         }
-                        numberOfOpenBrackets--;
-                        break;
-                    case (byte)'\"':
-                        inString = !inString;
+                        depth--;
                         break;
                     case (byte)',':
-                        if (numberOfOpenBrackets == 0 && !inString)
+                        if (depth == 0)
                         {
                             return json.Slice(index);
                         }
