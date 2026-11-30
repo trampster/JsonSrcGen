@@ -21,6 +21,8 @@ namespace Benchmarks.AspNetCore
             }
             if (args.Length > 0 && args[0] == "--serve") { LoadHarness.Serve(args[1], args[2]).GetAwaiter().GetResult(); return; }
             if (args.Length > 0 && args[0] == "--load") { LoadHarness.Run(args).GetAwaiter().GetResult(); return; }
+            if (args.Length > 0 && args[0] == "--paired-kestrel") { PairedKestrel.Run(args).GetAwaiter().GetResult(); return; }
+            if (args.Length > 0 && args[0] == "--paired-report") { PairedKestrel.Report(args[1]); return; }
             if (args.Length > 0 && args[0] == "--probe") { Probe(args).GetAwaiter().GetResult(); return; }
             BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
         }

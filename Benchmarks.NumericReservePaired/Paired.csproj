@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+		<Description>Paired in-process A/B of the generated serializers (numeric builder reserve, round 9) of two generator versions (see Program.cs)</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Remove="LibA\**;LibB\**;LibC\**;Lib.cs" />
+		<ProjectReference Include="LibA\LibA.csproj" Aliases="A" />
+		<ProjectReference Include="LibB\LibB.csproj" Aliases="B" />
+		<ProjectReference Include="LibC\LibC.csproj" Aliases="C" />
+	</ItemGroup>
+
+</Project>

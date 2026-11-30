@@ -7,8 +7,71 @@ This round replaces the earlier hand-written-candidate suites (review finding S8
 ## How to read the numbers
 
 * **Compare rows only within one table** (one BDN invocation, one session). Absolute numbers drift by tens of percent between sessions on this laptop.
+* **BDN per-process Kestrel, Read and Write ratios are subject to large cross-process drift.** On this laptop the same master code measured up to 1.75x apart in different BenchmarkDotNet processes, so a small ratio from one process (for example 0.85–0.95) is not evidence of a small speed difference. Such tables still support **large** effects that survive that drift (read formatter about 2–2.6x faster than STJ; Large chunked Kestrel 0.69 of STJ reflection), and the byte-for-byte allocation numbers, which do not drift. **The primary end-to-end evidence is the in-process paired Kestrel run below.**
+* **Detection limit (same wording in README.md and REGRESSION.md).** Cross-process BenchmarkDotNet comparisons on this laptop resolve only large effects: interleaved master/branch runs in a quiet session agree to about 3–5%, but master-vs-master varied by up to 1.75x between BDN processes (large cross-process drift), so a ratio from separate processes cannot support a claim smaller than roughly 1.3x. In-process interleaved (paired) comparisons cancel that drift; their A/A floor (same code twice, per-round ratio) has an inter-quartile range of about ±2–3% (sequential Kestrel) to ±2–5% (64-client throughput), so a median within about 3% of 1.0 is "no measurable difference", not equality.
 * Ratios are stated with uncertainty: ± is the propagated BenchmarkDotNet 99.9% error of the two means. **Where the interval contains 1, the text says "no measurable difference"**; this is not a claim of equality. Many Kestrel rows have StdDev 5–20% of the mean (multimodal), so small differences are not resolvable there.
 * "CL" in read rows means *request* Content-Length; "Chunked" in Kestrel rows is the request framing.
+
+## Paired in-process Kestrel A/B/C: primary end-to-end evidence
+
+Harness: [PairedKestrel.cs](PairedKestrel.cs) (`dotnet run -c Release -- --paired-kestrel --mode seq|conc --seed N --affinity 0xFF --out results/paired-kestrel`; `--paired-report <dir>` aggregates the CSVs). **One process** hosts four real Kestrel servers on 127.0.0.1 (HTTP/1.1 only, same `EchoController`, `[ApiController]`):
+
+| Host | Configuration |
+|---|---|
+| A | `AddControllers()` default System.Text.Json (reflection) |
+| A2 | an identical second reflection host: the A/A noise floor |
+| B | STJ source-generated context (`MvcStjContext`) |
+| C | `AddJsonSrcGen()` (the shipped formatters) |
+
+Each host has its own keep-alive `HttpClient`. Payloads: Small (1 item) and Large (1000 items); request framing fixed (Content-Length) and chunked, as in the Kestrel suite. Startup verification per configuration: every host echoes the payload and keeps the renamed `item_name` property; only C writes CLR casing (`"Id"`, JsonSrcGen) while A, A2 and B write camelCase; only C produces the JsonSrcGen model-state message on malformed JSON; C's JsonSrcGen formatters precede MVC's STJ formatters.
+
+* **Sequential:** 41 rounds per configuration; each round runs one ~50 ms batch of back-to-back POSTs on each host in a random order (after about 1 s warm-up per host, GC between rounds) and records the mean latency. Ratio = host / A **of the same round**.
+* **Concurrent:** the same, but each host gets a 200 ms slice with 64 client tasks; value = requests completed inside the slice (throughput; ratio above 1 is better).
+* 3 separate processes (seeds 1, 2, 3, which change the rotation), each running all four configurations, process affinity pinned to logical CPUs 0–7 (mask 0xFF; client and all four servers share them). Windows 11, i9-13905H, .NET 10.0.15, workstation GC. Raw per-batch CSVs and full per-seed tables: [results/paired-kestrel/](results/paired-kestrel/) (`summary.md`, `tables.md`, `seq-seed{1,2,3}.csv`, `conc-seed{1,2,3}.csv`). Produced at the PR head `d5b92cc` (harness added on top, uncommitted).
+
+### Sequential (one keep-alive client; mean latency of a ~50 ms batch; ratio = host/A, below 1 = faster than A)
+
+| Payload | Request | C/A median [p25..p75] (pooled 3 seeds x 41 rounds) | C/A per seed (1/2/3) | B/A median [p25..p75] | B/A per seed | A2/A (floor) median [p25..p75] | A2/A per seed |
+|---|---|---|---|---|---|---|---|
+| Small_1Item | fixed | 0.890 [0.870..0.921] | 0.900 / 0.884 / 0.891 | 0.998 [0.969..1.027] | 1.001 / 0.995 / 0.999 | 0.992 [0.963..1.019] | 1.007 / 0.985 / 0.994 |
+| Small_1Item | chunked | 0.903 [0.884..0.920] | 0.903 / 0.911 / 0.895 | 0.993 [0.979..1.011] | 0.999 / 0.992 / 0.993 | 0.997 [0.976..1.017] | 0.991 / 0.988 / 1.006 |
+| Large_1000Items | fixed | 0.701 [0.680..0.720] | 0.681 / 0.724 / 0.691 | 0.994 [0.981..1.010] | 0.988 / 0.994 / 1.002 | 0.998 [0.985..1.008] | 0.995 / 0.999 / 0.999 |
+| Large_1000Items | chunked | 0.682 [0.658..0.707] | 0.681 / 0.720 / 0.657 | 0.994 [0.981..1.007] | 0.994 / 0.994 / 0.995 | 1.000 [0.984..1.018] | 0.999 / 1.000 / 1.002 |
+
+Absolute (shows the cross-process drift that the pairing cancels):
+
+| Payload | Request | A median per seed (1/2/3) | C median per seed |
+|---|---|---|---|
+| Small_1Item | fixed | 51.2 us / 57.3 us / 52.0 us | 45.0 us / 50.7 us / 45.9 us |
+| Small_1Item | chunked | 54.0 us / 66.8 us / 52.1 us | 48.3 us / 60.8 us / 46.6 us |
+| Large_1000Items | fixed | 622.8 us / 777.4 us / 608.3 us | 423.3 us / 565.0 us / 420.5 us |
+| Large_1000Items | chunked | 661.9 us / 826.1 us / 630.5 us | 444.6 us / 588.7 us / 417.1 us |
+
+### Concurrent (64 clients; requests completed in a fixed 200 ms slice; ratio = host/A, above 1 = more throughput than A)
+
+| Payload | Request | C/A median [p25..p75] (pooled 3 seeds x 41 rounds) | C/A per seed (1/2/3) | B/A median [p25..p75] | B/A per seed | A2/A (floor) median [p25..p75] | A2/A per seed |
+|---|---|---|---|---|---|---|---|
+| Small_1Item | fixed | 1.056 [1.024..1.101] | 1.042 / 1.056 / 1.068 | 1.002 [0.974..1.039] | 1.000 / 1.002 / 1.019 | 1.008 [0.979..1.047] | 0.989 / 1.020 / 1.020 |
+| Small_1Item | chunked | 1.054 [1.023..1.076] | 1.052 / 1.056 / 1.049 | 1.003 [0.964..1.028] | 1.015 / 0.995 / 1.005 | 1.004 [0.980..1.026] | 1.002 / 1.000 / 1.010 |
+| Large_1000Items | fixed | 1.490 [1.439..1.560] | 1.484 / 1.485 / 1.498 | 0.977 [0.938..1.017] | 0.990 / 0.973 / 0.977 | 0.993 [0.955..1.036] | 0.987 / 0.994 / 0.998 |
+| Large_1000Items | chunked | 1.486 [1.397..1.583] | 1.548 / 1.477 / 1.463 | 0.968 [0.915..1.025] | 0.951 / 0.968 / 0.988 | 0.983 [0.923..1.050] | 1.017 / 0.979 / 0.969 |
+
+Absolute:
+
+| Payload | Request | A median per seed (1/2/3) | C median per seed |
+|---|---|---|---|
+| Small_1Item | fixed | 57895 req/s / 75255 req/s / 46010 req/s | 59300 req/s / 78775 req/s / 49545 req/s |
+| Small_1Item | chunked | 85680 req/s / 63835 req/s / 57100 req/s | 89965 req/s / 67045 req/s / 58565 req/s |
+| Large_1000Items | fixed | 2750 req/s / 2505 req/s / 2700 req/s | 3925 req/s / 3850 req/s / 4020 req/s |
+| Large_1000Items | chunked | 2150 req/s / 1845 req/s / 1770 req/s | 3320 req/s / 2660 req/s / 2545 req/s |
+
+Reading:
+* **A/A floor:** A2/A medians are 0.983–1.008 with IQR about ±2% sequential and ±3–5% concurrent (min..max wider), so differences below about 3% are not distinguishable from no change. The three processes' absolute A latencies differ by up to 1.28x (Large fixed 608–777 µs) while the within-process ratios agree within about 0.04: this is exactly the drift the pairing removes.
+* **JsonSrcGen (C) vs STJ reflection (A), sequential:** Large 0.68–0.70 (fixed and chunked; faster by about 30%), Small 0.89–0.90 (about 10% faster), consistent across all three seeds and outside the floor. **Concurrent, 64 clients:** Large 1.49x throughput (fixed and chunked), Small 1.05–1.06x (small but above the ±3% floor in all three seeds).
+* **STJ source-gen (B) vs reflection (A):** 0.99–1.00 sequential (no difference); concurrent Small 1.00, Large 0.97–0.98 (at the edge of the floor, if anything slightly lower throughput).
+* Differences from the BDN table below: the paired run shows the Large fixed-length request at 0.70, where BDN's single process reported 0.89 ± 0.21 (no measurable difference; that row was multimodal), and Small fixed at 0.89 vs BDN's 0.91 ± 0.12. The paired numbers supersede the BDN Kestrel ratios for small and medium claims.
+* The 64-client table above (in-process paired, Kestrel/MVC echo) **supersedes** the older load tables below.
+* Limits: client and servers share one process and 8 logical CPUs, loopback only, one machine; the host is shared with other agents (contention notes in the result files); Windows-only (the response Content-Length stall noted below is a Windows observation).
 
 ## Benchmark sessions
 
@@ -16,8 +79,9 @@ Every report states the commit it was produced at. Within one table all rows com
 
 | Report | When (local) | Produced at |
 |---|---|---|
+| **Paired in-process Kestrel A/B/C (sequential + 64 clients, 3 processes each)** | 2026-11-30 11:35–11:46 | `d5b92cc` + the uncommitted harness [PairedKestrel.cs](PairedKestrel.cs) |
 | Kestrel (36 cases, one invocation of the whole class) | 2026-11-30 07:02–07:20 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (final PR head; working-tree generator, clean `bin`/`obj`) |
-| [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` (same note as the Kestrel row) |
+| [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` (older template and converter parsing than the head; superseded by the paired concurrent run) |
 | ShippedFormatterRead (24 cases, one invocation of the whole class) | 2026-11-30 07:20–07:39 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (same tree as the Kestrel row) |
 | ShippedFormatterReadCompleted (4 cases) | 2026-11-29 02:35–02:40 | working tree on top of `a103398`, committed as `1924298`. Not rerun. |
 | ShippedFormatterWrite (10 cases, one invocation of the whole class) | 2026-11-30 06:38–06:44 | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (same tree as the Kestrel row) |
@@ -32,7 +96,9 @@ Headline (ratios vs the comparison named, ± propagated 99.9% error; Kestrel, Re
 * Serializer-core change kept by this PR (`JsonUtf8Builder.Append` resize; `git diff master -- JsonSrcGen.Inputs` shows only `JsonUtf8Builder.cs`): CuriousBenchmarks A/B shows no measurable difference in 11 of 12 rows (one row 2.8% slower, inside run-to-run noise: the two baseline runs differ by 5% on that row), and on master a cold builder throws on long non-ASCII strings (an HTTP 500 through the output formatter), which the change fixes. The measured package also contained a `SkipProperty` rewrite that has since been removed from this PR (that benchmark never calls `SkipProperty`). Details and caveats in REGRESSION.md Round 5.
 * The `SkipProperty` correctness fix (unknown properties containing arrays or escaped quotes, see the "Security limitation" section of the repository README) and its benchmarks (former rounds 6 and 6b, and the `CorePaths` project) moved to a separate PR, [#77](https://github.com/trampster/JsonSrcGen/pull/77). This PR leaves `SkipProperty` as on master.
 
-### 64 concurrent clients
+### 64 concurrent clients (older, superseded)
+
+> **Caveat.** These load tables are from `23fc8cc`, **not from the current head**. The converter's property parsing at that commit differed from the head (the `SkipProperty` changes were later moved to PR #77), and the formatter template was older. Host order was fixed (confounded with drift) and each cell had only two runs in separate processes. The **paired concurrent run in the section above (64 clients, same process, rotating host order, current head) supersedes this table**; keep the load tables only as history.
 
 [Windows load: 24 rows](results/followup-windows-load.md) · [WSL2 Linux load: 24 rows](results/followup-linux-load.md). **Both were rerun at `23fc8cc`** (2026-11-29 10:04–10:22; Windows 64 workers, 15 s measured + 5 s warm-up, 2 runs per cell; Linux in WSL2 with a /tmp SDK 10.0.404, built from a copy of the same tree). Both runs per host/configuration use 5 s warmup and a 15 s request-start window, draining in-flight requests before taking end stats. HTTP/1.1 keeps connections alive; cleartext HTTP/2 multiplexes 64 workers over one connection. Server allocations are approximate process-wide GC deltas per attempt; client and server run on the same machine. Percentiles are full echo round-trip times, not just JSON. Host order was fixed (STJ reflection, STJ source-gen, AddJsonSrcGen); hardware and scheduling drift are confounded with host order. STJ reflection and STJ source-gen are separate variants and are compared separately below.
 
@@ -197,6 +263,8 @@ Raw: [results/Benchmarks.AspNetCore.ShippedFormatterWrite-report-github.md](resu
 * Omitting Content-Length costs nothing in this micro suite (`Hand_PipeWrite_NoContentLength` vs shipped: Small 0.98 ± 0.06, Large 1.04 ± 0.07, no measurable difference), see Kestrel for why it matters.
 
 ## Kestrel: real server end-to-end (MediumRun, one invocation at the final head)
+
+> Per-process BDN numbers: subject to the cross-process drift described under "How to read the numbers". Only the large effects (Large chunked 0.69/0.71; the hand ToArray/Content-Length controls on Large) are supported by this table; for small and medium ratios use the [paired in-process run](#paired-in-process-kestrel-abc-primary-end-to-end-evidence).
 
 Real Kestrel (`UseKestrel`, `Listen(127.0.0.1:0)`, HTTP/1.1 only), `[ApiController]` echo of `Item` / `List<Item>`, one shared `HttpClient` (`SocketsHttpHandler`, keep-alive, HTTP/1.1 exact). `Chunked` = request sent with `Transfer-Encoding: chunked` (no Content-Length), which exercises the shipped formatter's unknown-length path.
 Hosts: `STJ_Reflection` (MVC default, baseline), `STJ_SourceGen` (`JsonOptions` resolver = source-gen context), `JsonSrcGen_Shipped` (`AddJsonSrcGen()`), plus hand-written variants registered first in MVC's lists to settle the read/write strategy on the real server:
@@ -506,7 +574,7 @@ Raw: [results/Benchmarks.AspNetCore.TypeDispatchN64-report-github.md](results/Be
 **What ships:** one generated `JsonSrcGenInputFormatter` and one `JsonSrcGenOutputFormatter` (3 media types, UTF-8 and UTF-16), dispatching through a generated `GetTypeIndex` to the converter. The input formatter reads the `PipeReader` (zero-copy when the body is one segment, otherwise a pooled buffer sized from Content-Length, 16 KB when unknown). The output formatter writes the converter's UTF-8 span straight into `Response.BodyWriter` without setting `Content-Length`. Like System.Text.Json, it leaves framing to the server (chunked responses on Kestrel HTTP/1.1).
 
 1. **Read strategy: keep.** In the Read report at the final head (`d489b80`, uncontended rerun), against explicit `ValidateJson=false` (same path as the default), hand stream / shipped is 1.04 ± 0.02 / 0.91 ± 0.02 / 0.97 ± 0.03 / 0.96 ± 0.02 (Small no CL, Small CL, Large no CL, Large CL): the hand variant is 3-9% faster in three of the four groups (about 7 µs on Large, about 70 ns on Small with Content-Length) and 4% slower on Small without Content-Length (about 31 ns). Those are small absolute differences that do not change the choice; the default-options row now agrees with `ValidateJson=false` (false/default 1.02 / 0.98 / 1.02 / 0.99).
-2. **Write strategy: keep the pipe write and leave the response length unset.** The historical writer micro suite showed why the pipe write is preferable to `ToArray` + `Body.WriteAsync`: it avoided a 116 KB LOH copy on large responses and tied on small ones. On Windows loopback, setting the response `Content-Length` caused long stalls for large responses with a fixed-length request; omitting it showed no measurable cost for small responses in the original run. The current formatter matches the no-header control on large bodies in the final-head Kestrel run (`JsonSrcGen_Shipped` vs `Shipped_Read_PipeWrite_NoContentLength`: 1.396 vs 1.324 ms fixed-length and 0.960 vs 0.923 ms chunked; the with-header control took 2.665 ms and 1.447 ms).174 ms fixed-length and 1.185 vs 1.076 ms chunked; the with-header control took 2.275 ms and 2.494 ms). Keep framing server-owned for all sizes; no cutoff has been measured.
+2. **Write strategy: keep the pipe write and leave the response length unset.** The historical writer micro suite showed why the pipe write is preferable to `ToArray` + `Body.WriteAsync`: it avoided a 116 KB LOH copy on large responses and tied on small ones. On Windows loopback, setting the response `Content-Length` caused long stalls for large responses with a fixed-length request; omitting it showed no measurable cost for small responses in the original run. The current formatter matches the no-header control on large bodies in the final-head Kestrel run (`JsonSrcGen_Shipped` vs `Shipped_Read_PipeWrite_NoContentLength`: 1.396 vs 1.324 ms fixed-length and 0.960 vs 0.923 ms chunked; the with-header control took 2.665 ms and 1.447 ms). Keep framing server-owned for all sizes; no cutoff has been measured.
 3. **Small payloads on a real server:** compare the Kestrel results with their measured spread; small changes seen in the micro suites need not be visible in a complete HTTP round trip.
 4. **Single formatter vs per-type formatters:** a tie at N=1 or when the type is first (selection ~250 ns input / ~510-580 ns output either way); the single formatter wins by 1.2x at N=8/last and by 1.8x (input) / 2.3x (output) at N=32/last. For dispatch alone, an if-chain/per-type scan is a few ns faster than `FrozenDictionary` for N<=16, the dictionary wins from N~32 up.
 5. **Housekeeping:** superseded suites (hand-written BodyRead, ResponseWrite, TestServer EndToEnd) and their reports were removed; the hand-written candidates remain in [Harness.cs](Harness.cs) only as comparison variants.
