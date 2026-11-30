@@ -1,4 +1,4 @@
-> **Status:** rounds 1–3 below measured the earlier `1.1.1-pr50` package (generated converter and serializer core identical to master). The current branch changes only `JsonUtf8Builder.cs` in the serializer core (`git diff master -- JsonSrcGen.Inputs`); **[Round 4](#round-4-current-branch-1111-pr50b-vs-master) and the CuriousBenchmarks A/B of [Round 5](#round-5-jsonutf8builderappend-resize-in-23fc8cc-vs-master) are the regression evidence for it.** Round 5 measured a package that also contained a `SkipProperty` rewrite; that change has been removed from this PR and moved to a separate PR ([#77](https://github.com/trampster/JsonSrcGen/pull/77)), together with its benchmarks (former rounds 6 and 6b).
+> **Status:** **[Round 7](#round-7-unconfounded-ab-at-d55eebc) is the current evidence: an unconfounded A/B of the PR head `d55eebc` (only serializer-core difference: `JsonUtf8Builder.cs`) against master, 3 interleaved pairs, medians of pr76f/baseline ratios 0.973–1.009, allocations identical, detection limit about 3–5% (see that section).** Earlier text follows. rounds 1–3 below measured the earlier `1.1.1-pr50` package (generated converter and serializer core identical to master). The current branch changes only `JsonUtf8Builder.cs` in the serializer core (`git diff master -- JsonSrcGen.Inputs`); **[Round 4](#round-4-current-branch-1111-pr50b-vs-master) and the CuriousBenchmarks A/B of [Round 5](#round-5-jsonutf8builderappend-resize-in-23fc8cc-vs-master) are the regression evidence for it.** Round 5 measured a package that also contained a `SkipProperty` rewrite; that change has been removed from this PR and moved to a separate PR ([#77](https://github.com/trampster/JsonSrcGen/pull/77)), together with its benchmarks (former rounds 6 and 6b).
 
 # JsonSrcGen PR #50 — serialization/deserialization regression check
 
@@ -269,6 +269,68 @@ The spread is machine noise, not an effect of the change: the same master code m
 - Part 1: the CuriousBenchmarks A/B shows no measurable difference in 11 of 12 rows; the 12th (1.028 ± 0.027) is within observed run-to-run noise. Allocations are identical in every row. The generated converter is byte-identical. (The measured package also differed in `JsonUtf8SpanExtensions.cs` and `JsonSpanExtensions.cs`, the removed `SkipProperty` change; this benchmark never calls `SkipProperty`.)
 - Part 2: the builder change is not measurably different when the builder is warm and fixes an `ArgumentException` on a cold builder with multibyte strings (through the MVC output formatter this was an HTTP 500 for ordinary non-ASCII responses).
 - Not established: a tight bound on the steady-state `ToJsonUtf8` timings in this session (see the noise paragraph above); the structural argument (unchanged source and zero allocation on that path) is the evidence there.
+
+## Round 7: unconfounded A/B at d55eebc
+
+> **Why.** Rounds 4–5 packages also contained a `SkipProperty` change (now removed, see [#77](https://github.com/trampster/JsonSrcGen/pull/77)). This round measures the PR head `d55eebc` exactly, whose only serializer-core change is `JsonUtf8Builder.cs` (resize branch `ResizeBuffer(Encoding.UTF8.GetByteCount(value))` in `Append(string)` and `Append(ReadOnlySpan<char>)`), against master.
+
+### Method
+- Packages: `1.1.1-baseline` (master) and `1.1.1-pr76f`, packed from `d55eebc` (`dotnet pack JsonSrcGen/JsonSrcGen.csproj -c Release -p:PackageVersion=1.1.1-pr76f -o .`, cwd = the local feed directory whose `global.json` pins SDK 10.0.404; SDK 11 pack fails with MSB4018).
+- Harness: CuriousBenchmarks worktree (`src/main/Benchmarks.Serializers.Json`), JsonSrcGen version set in `Directory.Packages.props` before each variant build and before each run, scratch NuGet cache (`NUGET_PACKAGES`). Package-version switches are not incremental-build inputs, so `bin` and `obj` of the benchmark project were deleted before each variant build and again before every benchmark run. Variants were built `-c Release -f net10.0 -p:UseSharedCompilation=false -p:EmitCompilerGeneratedFiles=true` into separate output directories.
+- Benchmarks: `--filter *JsonSrcGen* --job medium --runtimes net10.0` (Serialization and Deserialization; IterationCount=15, LaunchCount=2, WarmupCount=10; BenchmarkDotNet 0.15.8, .NET 10.0.15, i9-13905H, Windows 11), cwd = the benchmark project, `DOTNET_ROOT` and `PATH` pointing at the local dotnet. Six runs interleaved baseline, pr76f, baseline, pr76f, baseline, pr76f (R1..R6; 3 pairs), 03:38–05:02 local on 2026-11-30, 14 min each. BenchmarkDotNet rebuilds the project from the worktree source for every run, so each run used the package version set for it.
+- Verification that the built code is the intended variant: (a) the emitted generator output of both variants was hashed (below); (b) the assembly BenchmarkDotNet built for each run (`Benchmarks.Serializers.Json.dll`, captured while the run was in progress) was checked for a `GetByteCount` reference, which only the PR's `JsonUtf8Builder` contains. Baseline builds: 0 references, hash `DE321D5CB78F…` (R3, R5); pr76f builds: 1 reference, hash `7EBF6F670C78…` (R2, R4, R6). Identical hashes across repeated builds of a variant show the builds are deterministic. R1's build was not captured (the check script was started during R2); R1 used the same freshly cleaned procedure. Log: `results/regression/round7/built-assembly-check.txt`.
+- Ratio = pr76f mean / baseline mean for each pair (R2/R1, R4/R3, R6/R5). Medians and min..max are over the 3 pair ratios.
+
+### Emitted generated files (SHA-256, 55 files per variant)
+54 identical, exactly 1 different — `JsonUtf8Builder.cs`; the generated `JsonConverter.cs` and every other file are byte-identical. (Rounds 4–5 showed 3 differing files; the other two were the removed `SkipProperty` change.) Full lists: `results/regression/round7/emitted-hashes-{baseline,pr76f}.txt`.
+
+| File | baseline (master) | pr76f (d55eebc) |
+|---|---|---|
+| `JsonSrcGen/JsonSrcGen.JsonGenerator/JsonUtf8Builder.cs` | `B80A8927CAB93421C91D7525BB40259EE48F42F6BB402BF456DEFABAD200351A` | `EFD09FA3D7E70628712D004E445FA93B04E07868C5E031BC5F6DEF8BF249A14E` |
+
+### Contention
+Before each run the script listed processes named dotnet/MSBuild/testhost/Benchmark*/Curious* with command lines mentioning BenchmarkDotNet, `--benchmarkName`, `anonymousPipes`, MSBuild, testhost, build/test/pack, `Benchmarks.*`, `cb-paper` or `cb-head` (own process tree excluded; idle MSBuild `/nodemode` reuse nodes excluded) and sampled CPU load. Result: 0 foreign processes at all 6 preflight checks (no waiting; CPU 2–10%, preflight CPU% per run: 6, 2, 6, 3, 10, 2) and in all 82 in-run samples (every ~60 s). Idle MSBuild node-reuse processes and a VBCSCompiler left over from earlier builds were present but idle. A first launch falsely matched the harness's own `node.exe`/VS Code processes and was restarted before any benchmark started; no data came from it. This does not exclude load without such a command line; the pair-to-pair spread below is the real noise evidence. Log: `results/regression/round7/contention-runlog.txt`.
+
+### Results (mean per run)
+| Benchmark | baseline R1 / R3 / R5 | pr76f R2 / R4 / R6 |
+|---|---|---|
+| Serialization JsonSrcGenByte N=1 | 83.8 ns / 83.2 ns / 82.7 ns | 84.5 ns / 83.2 ns / 84.5 ns |
+| Serialization JsonSrcGenByte N=100 | 6.85 µs / 6.74 µs / 6.74 µs | 6.67 µs / 6.73 µs / 6.67 µs |
+| Serialization JsonSrcGenByte N=1000 | 84.06 µs / 82.75 µs / 82.70 µs | 82.56 µs / 82.50 µs / 82.71 µs |
+| Serialization JsonSrcGenString N=1 | 64.1 ns / 64.6 ns / 64.0 ns | 64.0 ns / 64.2 ns / 64.6 ns |
+| Serialization JsonSrcGenString N=100 | 6.06 µs / 5.97 µs / 5.92 µs | 6.02 µs / 5.94 µs / 5.98 µs |
+| Serialization JsonSrcGenString N=1000 | 201.33 µs / 209.76 µs / 211.50 µs | 208.78 µs / 202.18 µs / 211.86 µs |
+| Deserialization JsonSrcGenByte N=1 | 108.6 ns / 110.4 ns / 110.2 ns | 109.8 ns / 108.7 ns / 109.2 ns |
+| Deserialization JsonSrcGenByte N=100 | 11.06 µs / 10.92 µs / 10.71 µs | 10.63 µs / 10.89 µs / 10.94 µs |
+| Deserialization JsonSrcGenByte N=1000 | 120.98 µs / 117.99 µs / 119.32 µs | 119.08 µs / 117.19 µs / 118.06 µs |
+| Deserialization JsonSrcGenString N=1 | 121.7 ns / 116.0 ns / 120.4 ns | 115.4 ns / 112.9 ns / 120.5 ns |
+| Deserialization JsonSrcGenString N=100 | 11.31 µs / 11.57 µs / 11.28 µs | 11.16 µs / 11.31 µs / 11.31 µs |
+| Deserialization JsonSrcGenString N=1000 | 125.82 µs / 124.38 µs / 123.30 µs | 126.04 µs / 121.78 µs / 124.44 µs |
+
+### Ratios pr76f / baseline
+
+| Benchmark | pair1 | pair2 | pair3 | median ratio | min..max | baseline spread (max/min of 3 runs) | Allocated |
+|---|---|---|---|---|---|---|---|
+| Serialization JsonSrcGenByte N=1 | 1.009 | 1.000 | 1.023 | 1.009 | 1.000..1.023 | 1.013 | 96 B (identical in all 6) |
+| Serialization JsonSrcGenByte N=100 | 0.974 | 0.999 | 0.989 | 0.989 | 0.974..0.999 | 1.016 | 6888 B (identical in all 6) |
+| Serialization JsonSrcGenByte N=1000 | 0.982 | 0.997 | 1.000 | 0.997 | 0.982..1.000 | 1.017 | 69064 B (identical in all 6) |
+| Serialization JsonSrcGenString N=1 | 0.999 | 0.994 | 1.011 | 0.999 | 0.994..1.011 | 1.010 | 152 B (identical in all 6) |
+| Serialization JsonSrcGenString N=100 | 0.994 | 0.996 | 1.009 | 0.996 | 0.994..1.009 | 1.022 | 13744 B (identical in all 6) |
+| Serialization JsonSrcGenString N=1000 | 1.037 | 0.964 | 1.002 | 1.002 | 0.964..1.037 | 1.051 | 138148 B (identical in all 6) |
+| Deserialization JsonSrcGenByte N=1 | 1.011 | 0.985 | 0.991 | 0.991 | 0.985..1.011 | 1.017 | 104 B (identical in all 6) |
+| Deserialization JsonSrcGenByte N=100 | 0.961 | 0.997 | 1.022 | 0.997 | 0.961..1.022 | 1.033 | 9144 B (identical in all 6) |
+| Deserialization JsonSrcGenByte N=1000 | 0.984 | 0.993 | 0.989 | 0.989 | 0.984..0.993 | 1.025 | 92048 B (identical in all 6) |
+| Deserialization JsonSrcGenString N=1 | 0.948 | 0.973 | 1.001 | 0.973 | 0.948..1.001 | 1.049 | 104 B (identical in all 6) |
+| Deserialization JsonSrcGenString N=100 | 0.986 | 0.978 | 1.003 | 0.986 | 0.978..1.003 | 1.026 | 9144 B (identical in all 6) |
+| Deserialization JsonSrcGenString N=1000 | 1.002 | 0.979 | 1.009 | 1.002 | 0.979..1.009 | 1.020 | 92048 B (identical in all 6) |
+
+Raw reports: `results/regression/round7/ab-run{1..6}-{baseline|pr76f}-*-report-github.md` (+ `.csv`); table in `ratio-table.md`. "baseline spread" is max/min of the three baseline means, i.e. the run-to-run variation with no change at all.
+
+### Reading and detection limit
+- All 12 rows: median ratio 0.973–1.009, nothing systematically above 1: 9 of 12 medians are below 1.000, 3 are above (+0.2%, +0.2%, +0.9%; highest is Serialization JsonSrcGenByte N=1) (Serialization JsonSrcGenByte N=1). Allocations are identical in all six runs for every row.
+- Master-vs-master spread was not measured directly (no baseline/baseline pair control). The noise estimate is the pair-to-pair spread: individual pair ratios span 0.948–1.037, and the three baseline runs of the same row differ by 1.0–5.1% (max/min). So this experiment can detect a consistent slowdown of roughly 3–5% on the quiet rows (N=1 and N=100) and about 5% or more on the GC-heavy row (Serialization JsonSrcGenString N=1000, whose Gen2 collections give the 5% baseline spread); a regression of 1–2% would not be separable from noise with 3 pairs.
+- The medians do not show a difference at that resolution. The outliers (Deserialization JsonSrcGenString N=1 pair 1 = 0.948; Serialization JsonSrcGenString N=1000 pair 1 = 1.037 and pair 2 = 0.964; Deserialization JsonSrcGenByte N=100 pair 1 = 0.961) point in both directions and match the baseline-only spread of the same rows, so they are noise, not an effect.
+- As in earlier rounds, this benchmark project never takes the resize branch in steady state (buffer already grown), so it shows the changed hot path is unaffected; the cold-builder behaviour is covered by Round 5 Part 2.
 
 ## `SkipProperty` (moved to a separate PR)
 
