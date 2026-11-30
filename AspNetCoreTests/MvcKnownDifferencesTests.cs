@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using JsonSrcGen;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -13,6 +14,20 @@ using NUnit.Framework;
 
 namespace AspNetCoreTests
 {
+    [Json]
+    public class DoubleHolder
+    {
+        public double D { get; set; }
+        public float F { get; set; }
+    }
+
+    [ApiController]
+    [Route("api/doubleholder")]
+    public class DoubleHolderController : ControllerBase
+    {
+        [HttpPost] public DoubleHolder Echo(DoubleHolder value) => value;
+    }
+
     // These tests record existing converter behavior, not intended JSON semantics.
     public class MvcKnownDifferencesTests
     {
@@ -145,6 +160,71 @@ namespace AspNetCoreTests
 
             var validated = await Post(route, json, true);
             Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.BadRequest), validated.Body);
+        }
+
+        // Valid JSON that a double cannot represent. The default JsonSrcGen mode binds Infinity and
+        // the echoed response is then invalid JSON (200 with a bare Infinity). ValidateJson rejects it with a generic 400.
+        static readonly string FourHundredDigits = new string('9', 400);
+
+        [Test]
+        public async Task DoubleProperty_ExponentOutOfRange_BindsInfinityByDefault_ValidationRejectsIt()
+        {
+            const string json = """{"D":1e999}""";
+            // System.Text.Json also binds Infinity here, then fails when it writes the response (it cannot write a non-finite number): not a 400 either.
+            Assert.CatchAsync(async () => await Post("/api/doubleholder", json, null));
+
+            var permissive = await Post("/api/doubleholder", json, false);
+            Assert.That(permissive.Status, Is.EqualTo(HttpStatusCode.OK), permissive.Body);
+            Assert.That(permissive.Body, Does.Contain("\"D\":Infinity"));
+            Assert.That(() => JsonDocument.Parse(permissive.Body), Throws.InstanceOf<JsonException>(), "the echoed body is not valid JSON");
+
+            var validated = await Post("/api/doubleholder", json, true);
+            Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.BadRequest), validated.Body);
+            Assert.That(validated.Body, Does.Contain("The JSON request body is invalid."));
+        }
+
+        [TestCase("D")]
+        [TestCase("F")]
+        public async Task FloatingPointProperty_FourHundredDigitInteger_IsRejectedByValidation(string property)
+        {
+            string json = "{\"" + property + "\":" + FourHundredDigits + "}";
+            var validated = await Post("/api/doubleholder", json, true);
+            Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.BadRequest), validated.Body);
+            Assert.That(validated.Body, Does.Contain("The JSON request body is invalid."));
+        }
+
+        [Test]
+        public async Task FloatingPointProperty_FiniteExtremes_StillPassValidation()
+        {
+            const string json = """{"D":1.7976931348623157e308,"F":-3.4028235e38}""";
+            var validated = await Post("/api/doubleholder", json, true);
+            Assert.That(validated.Status, Is.EqualTo(HttpStatusCode.OK), validated.Body);
+        }
+
+        // Pre-existing: a fraction of "1." followed by many 9s is truncated (binds 1) for int, double and float properties, with or without validation.
+        [TestCase("Id", "/api/item", false)]
+        [TestCase("Id", "/api/item", true)]
+        [TestCase("D", "/api/doubleholder", false)]
+        [TestCase("D", "/api/doubleholder", true)]
+        [TestCase("F", "/api/doubleholder", false)]
+        [TestCase("F", "/api/doubleholder", true)]
+        public async Task NumberWithLongFraction_BindsTruncatedToOne(string property, string route, bool validateJson)
+        {
+            string json = "{\"" + property + "\":1." + new string('9', 40) + "}";
+            var result = await Post(route, json, validateJson);
+            Assert.That(result.Status, Is.EqualTo(HttpStatusCode.OK), result.Body);
+            using var body = JsonDocument.Parse(result.Body);
+            Assert.That(body.RootElement.GetProperty(property).GetDouble(), Is.EqualTo(1));
+        }
+
+        // A float property is only range-checked as a double: 1e39 is finite as a double, so even ValidateJson lets it bind float Infinity.
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task FloatProperty_ValueAboveFloatRange_BindsInfinity(bool validateJson)
+        {
+            var result = await Post("/api/doubleholder", """{"F":1e39}""", validateJson);
+            Assert.That(result.Status, Is.EqualTo(HttpStatusCode.OK), result.Body);
+            Assert.That(result.Body, Does.Contain("\"F\":Infinity"));
         }
     }
 }

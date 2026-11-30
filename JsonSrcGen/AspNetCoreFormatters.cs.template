@@ -387,7 +387,13 @@ namespace JsonSrcGen
         {
             var reader = new global::System.Text.Json.Utf8JsonReader(json, new global::System.Text.Json.JsonReaderOptions { MaxDepth = maxDepth });
             if (!reader.Read()) throw new global::System.FormatException("Expected a JSON value.");
-            while (reader.Read()) { } // Enforces grammar, depth and a single top-level value.
+            do
+            {
+                // Enforces grammar, depth and a single top-level value; also rejects numbers a double cannot represent (for example 1e999), which would bind as Infinity.
+                if (reader.TokenType == global::System.Text.Json.JsonTokenType.Number && (!reader.TryGetDouble(out var d) || !double.IsFinite(d)))
+                    throw new global::System.FormatException("A JSON number is outside the range of a double.");
+            }
+            while (reader.Read());
         }
 
         internal static global::System.ReadOnlySpan<byte> TrimLeadingWhitespace(global::System.ReadOnlySpan<byte> json)

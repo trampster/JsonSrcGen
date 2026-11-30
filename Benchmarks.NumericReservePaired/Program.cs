@@ -25,17 +25,18 @@ namespace NumericReservePaired
     {
         public static void Main(string[] args)
         {
-            int rounds = 41; double batchMs = 10; string filter = null; int seed = 12345;
+            int rounds = 41; double batchMs = 10; string filter = null; int seed = 12345; bool mixed = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--rounds") rounds = int.Parse(args[++i]);
                 else if (args[i] == "--batch-ms") batchMs = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
                 else if (args[i] == "--filter") filter = args[++i];
+                else if (args[i] == "--model") mixed = args[++i] == "mixed";
                 else if (args[i] == "--seed") seed = int.Parse(args[++i]);
-                else if (args[i] == "--affinity") Process.GetCurrentProcess().ProcessorAffinity = (IntPtr)long.Parse(args[++i]);
+                else if (args[i] == "--affinity") { var mask = (IntPtr)long.Parse(args[++i]); if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()) Process.GetCurrentProcess().ProcessorAffinity = mask; }
             }
             Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.High;
-            Console.WriteLine($"rounds={rounds} batch={batchMs} ms seed={seed} affinity=0x{(long)Process.GetCurrentProcess().ProcessorAffinity:X}, .NET {Environment.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
+            Console.WriteLine($"rounds={rounds} batch={batchMs} ms seed={seed} affinity={(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? "0x" + ((long)Process.GetCurrentProcess().ProcessorAffinity).ToString("X") : "n/a")}, .NET {Environment.Version}, model={(mixed ? "mixed" : "rec")}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
             // Which generator is in which assembly: on a fresh thread the builder is cold (5 bytes); master (19/30 reserve) can drop a double there, the branch (32) cannot.
             string ca0 = null, cb0 = null, cc0 = null;
             var th = new System.Threading.Thread(() => { ca0 = A::PairedLib.Serializer.TextOne(); }); th.Start(); th.Join();
@@ -46,6 +47,16 @@ namespace NumericReservePaired
             string ta = A::PairedLib.Serializer.TextList(), tb = B::PairedLib.Serializer.TextList(), tc = C::PairedLib.Serializer.TextList();
             string oa = A::PairedLib.Serializer.TextOne(), ob = B::PairedLib.Serializer.TextOne();
             Console.WriteLine($"output identity: list A==B {ta == tb}, A==C {ta == tc}, one A==B {oa == ob}; sample: {ob}");
+            if (mixed)
+            {
+                // Output identity for the mixed model, both output paths. A mismatch (for example the master Guid table or a dropped value) is reported, not hidden.
+                string ma = A::PairedLib.Serializer.MixedUtf8TextList(), mb = B::PairedLib.Serializer.MixedUtf8TextList(), mc = C::PairedLib.Serializer.MixedUtf8TextList();
+                string sa = A::PairedLib.Serializer.MixedTextList(), sb = B::PairedLib.Serializer.MixedTextList();
+                string oa1 = A::PairedLib.Serializer.MixedUtf8TextOne(), ob1 = B::PairedLib.Serializer.MixedUtf8TextOne();
+                Console.WriteLine($"mixed output identity: Utf8 list A==B {ma == mb}, A==C {ma == mc}, string list A==B {sa == sb}, Utf8 one A==B {oa1 == ob1}, Utf8==string (B) {mb == sb}; bytes A={ma.Length} B={mb.Length}");
+                Console.WriteLine("mixed sample A: " + oa1);
+                Console.WriteLine("mixed sample B: " + ob1);
+            }
             Console.WriteLine("| Method | Payload | A=master ns/op (median) | B=branch/A median | B/A p25..p75 | B/A min..max | C/A median (A/A floor) | C/A p25..p75 | C/A min..max |");
             Console.WriteLine("|---|---|---:|---:|---|---|---:|---|---|");
             foreach (var method in new[] { "ToJsonUtf8", "ToJson" })
@@ -55,7 +66,22 @@ namespace NumericReservePaired
                 if (filter != null && !name.Contains(filter)) continue;
                 bool one = size == "Small_1";
                 Func<int> a, b, c;
-                if (method == "ToJsonUtf8")
+                if (mixed)
+                {
+                    if (method == "ToJsonUtf8")
+                    {
+                        a = one ? () => A::PairedLib.Serializer.MixedUtf8One() : () => A::PairedLib.Serializer.MixedUtf8List();
+                        b = one ? () => B::PairedLib.Serializer.MixedUtf8One() : () => B::PairedLib.Serializer.MixedUtf8List();
+                        c = one ? () => C::PairedLib.Serializer.MixedUtf8One() : () => C::PairedLib.Serializer.MixedUtf8List();
+                    }
+                    else
+                    {
+                        a = one ? () => A::PairedLib.Serializer.MixedStringOne() : () => A::PairedLib.Serializer.MixedStringList();
+                        b = one ? () => B::PairedLib.Serializer.MixedStringOne() : () => B::PairedLib.Serializer.MixedStringList();
+                        c = one ? () => C::PairedLib.Serializer.MixedStringOne() : () => C::PairedLib.Serializer.MixedStringList();
+                    }
+                }
+                else if (method == "ToJsonUtf8")
                 {
                     a = one ? () => A::PairedLib.Serializer.Utf8One() : () => A::PairedLib.Serializer.Utf8List();
                     b = one ? () => B::PairedLib.Serializer.Utf8One() : () => B::PairedLib.Serializer.Utf8List();

@@ -15,15 +15,16 @@ This round replaces the earlier hand-written-candidate suites (review finding S8
 
 ## Design decisions: in-process paired data (primary)
 
-Harness: [PairedKestrel.cs](PairedKestrel.cs), extended in this round: `--hosts A,A2,B,C,C_CL,C_HANDREAD,C_VJ` selects the hosts, `--gc-per-batch` forces `GC.Collect()` + `WaitForPendingFinalizers()` before **every** host batch (default: once per round), and every CSV row records the process-wide gen0/1/2 collection counts during the batch (the report prints collections per 1000 requests). Server GC is selected with `DOTNET_gcServer=1` (the run header prints `gc=server`). Design alternatives, all in the same process as A, A2 and C:
+Harness: [PairedKestrel.cs](PairedKestrel.cs), extended in this round: `--hosts A,A2,B,C,C_CL,C_PIPE,C_HANDREAD,C_VJ` selects the hosts, `--gc-per-batch` forces `GC.Collect()` + `WaitForPendingFinalizers()` before **every** host batch (default: once per round), and every CSV row records the process-wide gen0/1/2 collection counts during the batch (the report prints collections per 1000 requests). Server GC is selected with `DOTNET_gcServer=1` (the run header prints `gc=server`). Design alternatives, all in the same process as A, A2 and C:
 
 | Host | Configuration |
 |---|---|
 | C_CL | shipped formatters, but the response is written by the hand pipe writer that sets the response `Content-Length` (`HandPipeOutputFormatter(true)`, the `Shipped_Read_PipeWrite_WithContentLength` variant). The harness verifies with `ResponseHeadersRead` that only C_CL sends a Content-Length header (all others are chunked). |
+| C_PIPE | the same `HandPipeOutputFormatter` as C_CL but **without** Content-Length (`HandPipeOutputFormatter(false)`): the control that isolates the header (C_CL/C_PIPE) from the hand-written writer (C_PIPE/C). Verified to send no Content-Length. Added in a later round at the head that follows `350d09d`; its data is in [results/paired-design-cl/](results/paired-design-cl/) and below. |
 | C_HANDREAD | hand-written `Request.Body`-into-Content-Length-buffer reader (`HandStreamInputFormatter`) + the shipped writer (`Hand_Read_Shipped_Write`); its call is verified |
 | C_VJ | `AddJsonSrcGen(o => o.ValidateJson = true)` |
 
-**Measured at:** library/generator at `15a850a1b52ff0fd995e5067bd2fb095cf5d419b` (PR head) plus the uncommitted harness changes of this round ([PairedKestrel.cs](PairedKestrel.cs), the CompileSafety csproj), 2026-11-30 12:50–13:40 local, Windows 11, i9-13905H, .NET 10.0.15, process affinity 0xFF, 3 processes (seeds 1, 2, 3) x 41 rounds x ~50 ms batches (sequential) or 200 ms slices with 64 clients (concurrent), about 1 s warm-up per host. Cells below are `median [p25..p75 of per-round ratios, pooled over 3 seeds x 41 rounds] (min..max of the three per-seed medians)`. Sequential: ratio < 1 = faster (lower latency); concurrent: ratio > 1 = more throughput. Raw CSVs and complete tables (incl. absolute medians and GC counts): [results/paired-design/](results/paired-design/), [paired-gc-ws](results/paired-gc-ws/), [paired-gc-server](results/paired-gc-server/), [paired-gc-ws-pb](results/paired-gc-ws-pb/), [paired-gc-server-pb](results/paired-gc-server-pb/); the same tables are in the repo-external summary `jsg50-final-numbers.md`.
+**Measured at:** library/generator at `15a850a1b52ff0fd995e5067bd2fb095cf5d419b` (PR head) with [PairedKestrel.cs](PairedKestrel.cs) as committed in `350d09d` (`git diff 15a850a..350d09d -- Benchmarks.AspNetCore/PairedKestrel.cs` is +102/-33 and is exactly this round's harness extension: the `--hosts` and `--gc-per-batch` options, the gen0/1/2 columns, the C_CL/C_HANDREAD/C_VJ hosts with their identity checks, and the pooled `--paired-report`; the working tree was clean at `350d09d` and the file's last write precedes the first run, so no later harness edit is involved), 2026-11-30 12:50–13:40 local, Windows 11, i9-13905H, .NET 10.0.15, process affinity 0xFF, 3 processes (seeds 1, 2, 3) x 41 rounds x ~50 ms batches (sequential) or 200 ms slices with 64 clients (concurrent), about 1 s warm-up per host. Cells below are `median [p25..p75 of per-round ratios, pooled over 3 seeds x 41 rounds] (min..max of the three per-seed medians)`. Sequential: ratio < 1 = faster (lower latency); concurrent: ratio > 1 = more throughput. Raw CSVs and complete tables (incl. absolute medians and GC counts): [results/paired-design/](results/paired-design/), [paired-gc-ws](results/paired-gc-ws/), [paired-gc-server](results/paired-gc-server/), [paired-gc-ws-pb](results/paired-gc-ws-pb/), [paired-gc-server-pb](results/paired-gc-server-pb/); the same tables are in the repo-external summary `jsg50-final-numbers.md`.
 
 ### Design alternatives, sequential (workstation GC, once-per-round collect; A2/A = A/A floor)
 
@@ -43,10 +44,35 @@ Harness: [PairedKestrel.cs](PairedKestrel.cs), extended in this round: `--hosts 
 | Large_1000Items | fixed | 1.466 [1.391..1.551] (1.453..1.512) | 0.963 [0.916..1.037] (0.956..0.966) | 0.889 [0.841..0.943] (0.862..0.892) | 1.306 [1.248..1.368] (1.296..1.337) |
 | Large_1000Items | chunked | 1.554 [1.473..1.643] (1.526..1.579) | 0.987 [0.938..1.044] (0.964..0.998) | 0.887 [0.842..0.929] (0.872..0.908) | 1.386 [1.308..1.457] (1.385..1.389) |
 
+* **Response Content-Length control (C_PIPE): the header itself is the cost.** C_PIPE is the same hand pipe writer as C_CL without Content-Length. Concurrent, Large: **C_CL/C_PIPE 0.888 (fixed) and 0.897 (chunked)** (IQR 0.86..0.92, per-seed medians 0.883..0.908) while **C_PIPE/C is 0.993 / 0.991** (inside the floor): the whole loss comes from sending the header, not from the hand-written writer. Small: 1.002-1.003 (no difference). Sequential (one process): C_CL/C_PIPE 0.968 / 0.974 on Large (IQR upper bound 0.995 / 0.999, i.e. a 2-3% gain that is just resolvable) and 0.995 / 0.987 on Small (inside the floor). Full tables below.
 * **Response Content-Length: leave it unset (keep).** Sequential, setting it is at most about 1.5–3.5% faster on Large (C_CL/C 0.965 chunked, 0.986 fixed; both IQRs include 1.0, and the per-seed medians never exceed 1.0) and no difference on Small (0.991, 1.000). **Concurrent (64 clients), it costs about 11% of Large throughput** (C_CL/C 0.887 chunked, 0.889 fixed; IQR 0.84..0.94 excludes 1.0, all seed medians 0.862–0.908), Small 0.997–1.010 (no difference). The multi-millisecond Windows timer-stall seen with the old formatter (below) did **not** show up as a sequential latency penalty for C_CL in this run at this head; the measurable cost now is the concurrent one. Either way the data does not favour setting the header.
 * **Read strategy: keep the shipped reader.** The hand `Request.Body` reader is indistinguishable from it end to end (C_HANDREAD/C 1.001–1.005 sequential in all four configurations, inside the floor; sequential only).
 * **ValidateJson cost: about +18–23% end to end on Large, none on Small.** C_VJ/C 1.232 (fixed) and 1.176 (chunked) on Large, 1.005 and 1.009 on Small (inside the floor); vs STJ reflection C_VJ/A is still 0.83 / 0.79 on Large and 0.91 / 0.93 on Small. This is the read-only BDN cost (1.64x of the read, about 135 µs) diluted by the rest of the HTTP round trip. Not measured concurrently.
 * **A2/A floor** (same code twice): sequential 0.989–1.008, concurrent 0.963–1.012, IQR about ±3–5% (Small fixed sequential is the widest, 0.933..1.032).
+
+### Content-Length control: C_PIPE (hosts A, A2, C, C_PIPE, C_CL)
+
+Run after `350d09d` (library, generator and formatters unchanged; only [PairedKestrel.cs](PairedKestrel.cs) gained the C_PIPE host and the C_CL/C_PIPE report rows), 2026-11-30 13:59–14:10 local, i9-13905H, .NET 10, workstation GC with `--gc-per-batch` (collect before every host batch, as the primary runs), affinity 0xFF, 41 rounds per process; concurrent: seeds 1, 2, 3 (200 ms slices, 64 clients); sequential: seed 1 only. Cells: `median [p25..p75 of per-round ratios] (min..max of the per-seed medians)`. Raw CSVs, run log and the complete report with absolute medians and GC counts: [results/paired-design-cl/](results/paired-design-cl/).
+
+Sequential (1 process, seed 1; the parenthesised range is therefore a single value):
+
+| Payload | Request | C_CL/C_PIPE (header only) | C_PIPE/C (hand pipe writer, no header) | C_CL/C | A2/A (floor) |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 0.995 [0.977..1.008] (0.995..0.995) | 1.003 [0.986..1.022] (1.003..1.003) | 0.993 [0.981..1.002] (0.993..0.993) | 1.002 [0.985..1.028] (1.002..1.002) |
+| Small_1Item | chunked | 0.987 [0.929..1.003] (0.987..0.987) | 1.002 [0.992..1.011] (1.002..1.002) | 0.988 [0.946..0.999] (0.988..0.988) | 1.000 [0.989..1.023] (1.000..1.000) |
+| Large_1000Items | fixed | 0.968 [0.944..0.995] (0.968..0.968) | 1.001 [0.978..1.028] (1.001..1.001) | 0.979 [0.950..0.995] (0.979..0.979) | 1.000 [0.983..1.017] (1.000..1.000) |
+| Large_1000Items | chunked | 0.974 [0.963..0.999] (0.974..0.974) | 1.000 [0.985..1.010] (1.000..1.000) | 0.972 [0.959..0.996] (0.972..0.972) | 0.998 [0.987..1.010] (0.998..0.998) |
+
+64 concurrent clients (3 processes, seeds 1-3):
+
+| Payload | Request | C_CL/C_PIPE (header only) | C_PIPE/C (hand pipe writer, no header) | C_CL/C | A2/A (floor) |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 1.003 [0.979..1.029] (0.999..1.007) | 1.004 [0.972..1.019] (0.989..1.010) | 1.002 [0.986..1.020] (0.993..1.008) | 0.999 [0.981..1.028] (0.992..1.011) |
+| Small_1Item | chunked | 1.002 [0.989..1.019] (0.997..1.007) | 1.002 [0.977..1.014] (1.000..1.008) | 1.002 [0.989..1.017] (1.000..1.004) | 1.002 [0.985..1.020] (0.996..1.008) |
+| Large_1000Items | fixed | 0.888 [0.863..0.922] (0.883..0.900) | 0.993 [0.961..1.023] (0.992..1.002) | 0.881 [0.859..0.910] (0.873..0.899) | 0.992 [0.965..1.009] (0.986..0.997) |
+| Large_1000Items | chunked | 0.897 [0.868..0.925] (0.884..0.908) | 0.991 [0.956..1.036] (0.984..0.997) | 0.892 [0.863..0.917] (0.879..0.896) | 0.981 [0.939..1.002] (0.959..0.986) |
+
+Reading: the C_PIPE control separates two possible causes of the concurrent Large loss. C_PIPE/C is 1.0 within the floor (A2/A 0.98–0.99 with IQR about ±3%), so the hand-written pipe writer is not the cause; adding Content-Length alone moves throughput by 0.88–0.90 (about −11%) with an IQR that excludes 1.0 and all three seed medians below 0.91. Sequentially the header is a small gain on Large (2–3%), so the sequential and the concurrent results point in opposite directions and the shipped formatter keeps leaving the length unset. Absolute concurrent Large medians in seed 1–3: C about 4,600–4,900 req/s, C_PIPE about the same, C_CL about 4,100–4,250.
 
 ### GC representativeness: workstation vs server GC, with and without a collect before every batch
 
@@ -162,7 +188,8 @@ Every report states the commit it was produced at. Within one table all rows com
 
 | Report | When (local) | Produced at |
 |---|---|---|
-| **Paired design alternatives + GC modes (C_CL, C_HANDREAD, C_VJ; workstation/server GC, per-batch collect; 3 processes each)** | 2026-11-30 12:50–13:40 | `15a850a` library/generator + the extended (uncommitted) [PairedKestrel.cs](PairedKestrel.cs) |
+| **Paired design alternatives + GC modes (C_CL, C_HANDREAD, C_VJ; workstation/server GC, per-batch collect; 3 processes each)** | 2026-11-30 12:50–13:40 | `15a850a` library/generator + [PairedKestrel.cs](PairedKestrel.cs) as committed in `350d09d` |
+| **Content-Length control (C_PIPE; hosts A, A2, C, C_PIPE, C_CL; workstation GC, per-batch collect)** | 2026-11-30 13:59–14:10 | `350d09d` + the C_PIPE host in [PairedKestrel.cs](PairedKestrel.cs) |
 | Paired in-process Kestrel A/B/C (sequential + 64 clients, 3 processes each) | 2026-11-30 11:35–11:46 | `d5b92cc` library/generator + the harness [PairedKestrel.cs](PairedKestrel.cs) as committed in `dac8009` |
 | Kestrel (36 cases, one invocation of the whole class) | 2026-11-30 07:02–07:20 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (final PR head; working-tree generator, clean `bin`/`obj`) |
 | [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` (older template and converter parsing than the head; superseded by the paired concurrent run) |

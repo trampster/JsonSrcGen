@@ -85,7 +85,7 @@ services.AddControllers().AddJsonSrcGen(options =>
 });
 ```
 
-- `ValidateJson` defaults to `false`. Set it to `true` to reject invalid UTF-8 and use `Utf8JsonReader` to check that the full body contains exactly one syntactically valid JSON value. This checks only JSON grammar and UTF-8 encoding; it does not validate property types or numeric ranges, or change how values bind to the model.
+- `ValidateJson` defaults to `false`. Set it to `true` to reject invalid UTF-8 and use `Utf8JsonReader` to check that the full body contains exactly one syntactically valid JSON value. This checks only JSON grammar and UTF-8 encoding; it does not validate property types, or change how values bind to the model. The one numeric check it makes is that every number is finite as a `double` (see [Known differences](#known-differences-from-systemtextjson)): a number such as `1e999` or a 400-digit integer is rejected, whatever the property type.
 - `MaxDepth` sets the nesting limit for that validation pass only. It defaults to `64` and must be positive. It does not configure System.Text.Json’s MVC formatters.
 
 With `ValidateJson` off, the checks depend on the root type:
@@ -108,6 +108,8 @@ The MVC formatters use JsonSrcGen’s converters, which differ from MVC’s defa
 
 - JsonSrcGen matches property names case-sensitively and writes them as declared in C# (typically PascalCase), unless `[JsonName]` provides a different name for both input and output. MVC’s default System.Text.Json settings match names case-insensitively, write camelCase names, and do not use `[JsonName]`. When migrating an existing API, use `[JsonName]` (for example, `[JsonName("id")]` on `Id`) to preserve the JSON names in your wire contract, and ensure clients send those names with the exact casing.
 - For an `int Id` property, `{"Id":1e2}` binds `Id` to `1` and `{"Id":99999999999}` wraps to `1215752191`, even with `ValidateJson` enabled. MVC’s default System.Text.Json formatter rejects both values for this property.
+- For a `double` or `float` property, valid JSON that a `double` cannot represent, such as `{"D":1e999}` or a 400-digit integer, binds `Infinity` by default, and the echoed model is then written with the bare token `Infinity`, which is not valid JSON (HTTP 200). `ValidateJson` rejects these bodies with the generic HTTP 400 (any number token for which `Utf8JsonReader.TryGetDouble` fails or yields a non-finite value). The check is made as a `double`, whatever the property type, so a `float` property still binds `Infinity` for a value above the `float` range but finite as a `double` (for example `1e39`), even with `ValidateJson` on.
+- A number such as `1.` followed by many 9s (for example `1.9999999999999999999999999999999999999999`) binds as `1` for `int`, `double` and `float` properties, with or without `ValidateJson`, instead of rounding to `2` as System.Text.Json does. This is pre-existing converter behavior.
 - JsonSrcGen rejects quoted integers such as `{"Id":"12"}` (HTTP 400 with `[ApiController]`), while MVC’s default System.Text.Json formatter accepts them.
 - Like System.Text.Json, JsonSrcGen rejects leading garbage before a class or struct JSON object, even with `ValidateJson` off.
 - An empty property name (`""`) is legal JSON, but some generated models cannot look it up and return HTTP 400. This also applies to those models inside collections.

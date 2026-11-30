@@ -29,17 +29,18 @@ namespace Benchmarks.AspNetCore
     //   C  = AddJsonSrcGen()
     // Design alternatives (all built on the shipped C unless stated):
     //   C_CL       = shipped read + hand-written pipe writer that sets the response Content-Length (Shipped_Read_PipeWrite_WithContentLength)
+    //   C_PIPE     = the SAME hand-written pipe writer as C_CL but WITHOUT Content-Length (HandPipeOutputFormatter(false)); C_CL/C_PIPE isolates the header
     //   C_HANDREAD = hand-written Request.Body-into-Content-Length-buffer reader + shipped write (Hand_Read_Shipped_Write)
     //   C_VJ       = AddJsonSrcGen(o => o.ValidateJson = true)
     // Each round runs one short batch per host in a random order, so slow drift (thermal, other processes, GC state) hits all hosts alike
     // and the per-round ratio against A cancels it. Usage:
-    //   --paired-kestrel --mode seq|conc --seed N [--rounds 41] [--batch-ms 50] [--slice-ms 200] [--clients 64] [--affinity 0xFF] [--hosts A,A2,B,C,C_CL,C_HANDREAD,C_VJ] [--gc-per-batch] --out dir
+    //   --paired-kestrel --mode seq|conc --seed N [--rounds 41] [--batch-ms 50] [--slice-ms 200] [--clients 64] [--affinity 0xFF] [--hosts A,A2,B,C,C_CL,C_PIPE,C_HANDREAD,C_VJ] [--gc-per-batch] --out dir
     //   --gc-per-batch forces GC.Collect + WaitForPendingFinalizers before EVERY host batch (default: once per round, before the shuffled batches).
     //   Server GC: set DOTNET_gcServer=1. Every CSV row also records the process-wide GC collection counts (gen0/1/2) during that batch.
     //   --paired-report dir      (aggregates every CSV in dir into markdown tables)
     public static class PairedKestrel
     {
-        static readonly string[] AllHosts = { "A", "A2", "B", "C", "C_CL", "C_HANDREAD", "C_VJ" };
+        static readonly string[] AllHosts = { "A", "A2", "B", "C", "C_CL", "C_PIPE", "C_HANDREAD", "C_VJ" };
         static string[] HostNames;
 
         sealed class Host { public string Name; public WebApplication App; public Uri Address; public HttpClient Client; }
@@ -63,9 +64,9 @@ namespace Benchmarks.AspNetCore
             bool gcPerBatch = args.Contains("--gc-per-batch");
             string outDir = Arg(args, "--out", "results/paired-kestrel");
             Directory.CreateDirectory(outDir);
-            if (affinity.Length > 0)
+            if (affinity.Length > 0 && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux()))
                 Process.GetCurrentProcess().ProcessorAffinity = (IntPtr)Convert.ToInt64(affinity.Replace("0x", ""), 16);
-            Console.WriteLine($"paired-kestrel mode={mode} seed={seed} rounds={rounds} batchMs={batchMs} sliceMs={sliceMs} clients={clients} affinity={Process.GetCurrentProcess().ProcessorAffinity} gc={(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")} gcPerBatch={gcPerBatch} hosts={string.Join(",", HostNames)}");
+            Console.WriteLine($"paired-kestrel mode={mode} seed={seed} rounds={rounds} batchMs={batchMs} sliceMs={sliceMs} clients={clients} affinity={(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? Process.GetCurrentProcess().ProcessorAffinity.ToString() : "n/a")} gc={(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")} gcPerBatch={gcPerBatch} hosts={string.Join(",", HostNames)}");
 
             var hosts = new List<Host>();
             foreach (var name in HostNames)
@@ -79,6 +80,11 @@ namespace Benchmarks.AspNetCore
                     {
                         mvc.AddJsonSrcGen();
                         mvc.Services.Configure<MvcOptions>(o => o.OutputFormatters.Insert(0, new HandPipeOutputFormatter(true)));
+                    }),
+                    "C_PIPE" => await Start(name, mvc =>
+                    {
+                        mvc.AddJsonSrcGen();
+                        mvc.Services.Configure<MvcOptions>(o => o.OutputFormatters.Insert(0, new HandPipeOutputFormatter(false)));
                     }),
                     "C_HANDREAD" => await Start(name, mvc =>
                     {
@@ -178,7 +184,7 @@ namespace Benchmarks.AspNetCore
                 using var r = await h.Client.PostAsync(new Uri(h.Address, "/echo/item"), bad);
                 var t = await r.Content.ReadAsStringAsync();
                 bool jsg = t.Contains("The JSON request body is invalid.");
-                bool expectJsg = h.Name == "C" || h.Name == "C_CL" || h.Name == "C_VJ"; // C_HANDREAD replaces the input formatter
+                bool expectJsg = h.Name == "C" || h.Name == "C_CL" || h.Name == "C_PIPE" || h.Name == "C_VJ"; // C_HANDREAD replaces the input formatter
                 if (h.Name == "C_HANDREAD") continue;
                 if (jsg != expectJsg || (expectJsg && (int)r.StatusCode != 400)) throw new InvalidOperationException(h.Name + ": input formatter identity check failed: " + (int)r.StatusCode + " " + t);
             }
@@ -189,7 +195,7 @@ namespace Benchmarks.AspNetCore
                 throw new InvalidOperationException("C is not using the JsonSrcGen formatters first.");
             // Design alternatives: the hand-written formatters must be first (and called), and C_CL must really set Content-Length.
             Host Get(string n) => hosts.FirstOrDefault(x => x.Name == n);
-            foreach (var (n, inT, outT) in new[] { ("C_CL", typeof(JsonSrcGenInputFormatter), typeof(HandPipeOutputFormatter)), ("C_HANDREAD", typeof(HandStreamInputFormatter), typeof(JsonSrcGenOutputFormatter)) })
+            foreach (var (n, inT, outT) in new[] { ("C_CL", typeof(JsonSrcGenInputFormatter), typeof(HandPipeOutputFormatter)), ("C_PIPE", typeof(JsonSrcGenInputFormatter), typeof(HandPipeOutputFormatter)), ("C_HANDREAD", typeof(HandStreamInputFormatter), typeof(JsonSrcGenOutputFormatter)) })
             {
                 var h = Get(n); if (h == null) continue;
                 var mo = h.App.Services.GetRequiredService<IOptions<MvcOptions>>().Value;
@@ -203,6 +209,7 @@ namespace Benchmarks.AspNetCore
                 using var resp = await h.Client.SendAsync(new HttpRequestMessage(HttpMethod.Post, new Uri(h.Address, path)) { Content = content }, HttpCompletionOption.ResponseHeadersRead);
                 bool hasCl = resp.Content.Headers.ContentLength.HasValue && resp.Headers.TransferEncodingChunked != true;
                 if (h.Name == "C_CL" && !hasCl) throw new InvalidOperationException("C_CL did not set Content-Length.");
+                if (h.Name == "C_PIPE" && hasCl) throw new InvalidOperationException("C_PIPE unexpectedly set Content-Length.");
                 Console.WriteLine($"    {h.Name}: response Content-Length header {(hasCl ? "present" : "absent (chunked)")}");
             }
             if (Get("C_HANDREAD") != null)
@@ -261,7 +268,7 @@ namespace Benchmarks.AspNetCore
                         p.Length > 10 ? int.Parse(p[10]) : -1, p.Length > 11 ? int.Parse(p[11]) : -1, p.Length > 12 ? int.Parse(p[12]) : -1));
                 }
             var sb = new StringBuilder();
-            string[] order = { "A", "A2", "B", "C", "C_CL", "C_HANDREAD", "C_VJ" };
+            string[] order = { "A", "A2", "B", "C", "C_PIPE", "C_CL", "C_HANDREAD", "C_VJ" };
             foreach (var mode in new[] { "seq", "conc" })
             {
                 var m = rows.Where(r => r.mode == mode).ToList();
@@ -277,9 +284,11 @@ namespace Benchmarks.AspNetCore
                 foreach (var g in m.GroupBy(r => (r.payload, r.variant)).OrderBy(g => g.Key.payload).ThenBy(g => g.Key.variant))
                 {
                     foreach (var host in hostsPresent)
-                    foreach (var bas in new[] { "A", "C" })
+                    foreach (var bas in new[] { "A", "C", "C_PIPE" })
                     {
                         if (host == bas || (bas == "C" && host == "A2")) continue;
+                        if (bas == "C_PIPE" && (host != "C_CL" || !hostsPresent.Contains("C_PIPE"))) continue; // C_CL/C_PIPE isolates the Content-Length header
+                        if (bas != "A" && !hostsPresent.Contains(bas)) continue;
                         List<double> Ratios(IEnumerable<(string mode, int seed, string payload, string variant, int round, string host, double v, int n, int g0, int g1, int g2)> sel) =>
                             sel.GroupBy(r => (r.seed, r.round)).Select(rr => rr.First(r => r.host == host).v / rr.First(r => r.host == bas).v).ToList();
                         var all = Ratios(g);
