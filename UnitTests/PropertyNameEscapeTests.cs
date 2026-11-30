@@ -120,6 +120,30 @@ namespace UnitTests
             }
         }
 
+// An unknown value nested deeper than the 64-level bit stack continues in the out-of-line SkipDeepContainer; the
+        // converter must still skip it and bind the known properties after it.
+        [TestCase(65)]
+        [TestCase(200)]
+        [TestCase(1000)]
+        public void UnknownValueNestedDeeperThan64Levels_IsSkipped(int depth)
+        {
+            string deep = new string('[', depth) + "1,\"Role\"" + new string(']', depth);
+            var user = Parse("{\"Name\":\"bob\",\"x\":" + deep + ",\"Role\":\"user\"}");
+
+            Assert.That(user.Name, Is.EqualTo("bob"));
+            Assert.That(user.Role, Is.EqualTo("user"));
+        }
+
+        [TestCase("{\"Name\":\"bob\",\"Rol")]
+        [TestCase("{\"Name")]
+        [TestCase("{\"x\\\"")]
+        public void UnterminatedPropertyName_Throws(string json)
+        {
+            var user = new PropertyNameEscapeUser();
+
+            Assert.Throws<InvalidJsonException>(() => FromJson(user, json));
+        }
+
         [Test]
         public void EvenBackslashRunBeforeQuoteAtEveryOffset_EndsPropertyName()
         {

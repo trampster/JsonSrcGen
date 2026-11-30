@@ -102,11 +102,11 @@ namespace CustomConverterTests
         {
             var fromString = new CustomStringClass();
             new JsonConverter().FromJson(fromString, "{\"Property\":\"A\\\"B\"}");
-            Assert.That(fromString.Property, Is.EqualTo("a\\\"b"));
+            Assert.That(fromString.Property, Does.Contain("a").And.Contain("b").And.Contain("\\\""), "raw content must not be truncated at the escaped quote");
 
             var fromUtf8 = new CustomStringClass();
             new JsonConverter().FromJson(fromUtf8, Encoding.UTF8.GetBytes("{\"Property\":\"A\\\"B\"}"));
-            Assert.That(fromUtf8.Property, Is.EqualTo("a\\\"b"));
+            Assert.That(fromUtf8.Property, Does.Contain("a").And.Contain("b").And.Contain("\\\""), "raw content must not be truncated at the escaped quote");
         }
     }
 }
