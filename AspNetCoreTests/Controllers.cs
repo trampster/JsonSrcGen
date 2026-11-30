@@ -49,6 +49,20 @@ namespace AspNetCoreTests
         public int Y { get; set; }
     }
 
+    // An explicit parameterless constructor (C# 10+) must run when MVC binds the struct; default(T) would skip it.
+    [Json]
+    public struct CtorStruct
+    {
+        public CtorStruct()
+        {
+            Marker = 42;
+        }
+
+        public int Marker { get; set; }
+
+        public int Value { get; set; }
+    }
+
     // Ref structs cannot be MVC model types; the generator must tolerate them and the formatter must ignore them.
     [Json]
     public readonly ref struct RefPoint
@@ -235,6 +249,7 @@ namespace AspNetCoreTests
         [HttpPost("item")] public Item EchoItem(Item value) => value;
         [HttpPost("outer")] public Outer EchoOuter(Outer value) => value;
         [HttpPost("struct")] public PointStruct EchoStruct(PointStruct value) => value;
+        [HttpPost("ctor-struct")] public CtorStruct EchoCtorStruct(CtorStruct value) => value;
         [HttpPost("list")] public List<Item> EchoList(List<Item> value) => value;
         [HttpPost("array")] public Item[] EchoArray(Item[] value) => value;
         [HttpPost("dict")] public Dictionary<string, Item> EchoDict(Dictionary<string, Item> value) => value;

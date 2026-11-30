@@ -86,6 +86,8 @@ services.AddControllers().AddJsonSrcGen(options =>
 ```
 
 - `ValidateJson` defaults to `false`. Set it to `true` to reject invalid UTF-8 and use `Utf8JsonReader` to check that the full body contains exactly one syntactically valid JSON value. This checks only JSON grammar and UTF-8 encoding; it does not validate property types, or change how values bind to the model. The one numeric check it makes is that every number is finite as a `double` (see [Known differences](#known-differences-from-systemtextjson)): a number such as `1e999` or a 400-digit integer is rejected, whatever the property type.
+  - **Still not fixed by `ValidateJson`:** integer overflow wrap (`{"Id":99999999999}` becomes `1215752191` for an `int`), `1e2` binding as `1` for an integer, and `1.` followed by many 9s binding as `1` instead of rounding. These are valid JSON, so validation cannot reject them (see [Known differences](#known-differences-from-systemtextjson)).
+  - **Measured cost** (in-process paired Kestrel, `Benchmarks.AspNetCore/results/paired-vj-head`): for large bodies (1000 items) `ValidateJson` costs about 1.28-1.37× the sequential latency of the default and about 15% less concurrent throughput; for small bodies the difference is within noise. It still measured faster than System.Text.Json reflection (about 0.82-0.92× its sequential latency and 1.29-1.34× its concurrent throughput on large bodies).
 - `MaxDepth` sets the nesting limit for that validation pass only. It defaults to `64` and must be positive. It does not configure System.Text.Json’s MVC formatters.
 
 With `ValidateJson` off, the checks depend on the root type:

@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using JsonSrcGen;
 using Microsoft.AspNetCore.Builder;
@@ -67,16 +68,15 @@ namespace AspNetCoreTests
                     }))
                 .StartAsync();
 
-        static async Task<HttpStatusCode> Post(HttpClient client, string url, byte[] body)
+        static async Task<(HttpStatusCode Status, byte[] Body)> Post(HttpClient client, string url, byte[] body)
         {
             using var content = new ByteArrayContent(body);
             content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
             using var response = await client.PostAsync(url, content);
-            await response.Content.ReadAsByteArrayAsync();
-            return response.StatusCode;
+            return (response.StatusCode, await response.Content.ReadAsByteArrayAsync());
         }
 
-        static Task<HttpStatusCode> Post(HttpClient client, string url, string json) => Post(client, url, Utf8.GetBytes(json));
+        static Task<(HttpStatusCode Status, byte[] Body)> Post(HttpClient client, string url, string json) => Post(client, url, Utf8.GetBytes(json));
 
                 const string Invalid = "The JSON request body is invalid.";
 
@@ -174,6 +174,19 @@ namespace AspNetCoreTests
             return list.ToArray();
         }
 
+        // A 200/201 response body must always be valid JSON (e.g. never a bare Infinity token).
+        static void AssertValidJson(byte[] response, string context)
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(response);
+            }
+            catch (JsonException e)
+            {
+                Assert.Fail("Response is not valid JSON (" + e.Message + "): " + context + " response=" + Utf8.GetString(response));
+            }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public async Task MutatedBodies_OnlyYield200Or400_AndEndpointsKeepWorking(bool validateJson)
@@ -189,9 +202,11 @@ namespace AspNetCoreTests
                 for (int i = 0; i < perEndpoint; i++)
                 {
                     var body = Mutate(seed, rng);
-                    var status = await Post(client, url, body);
+                    var (status, response) = await Post(client, url, body);
                     Assert.That(status, Is.AnyOf(HttpStatusCode.OK, HttpStatusCode.BadRequest),
                         url + " body=" + BitConverter.ToString(body));
+                    if (status == HttpStatusCode.OK || status == HttpStatusCode.Created)
+                        AssertValidJson(response, url + " request=" + BitConverter.ToString(body));
                     if (status == HttpStatusCode.OK) ok++; else bad++;
                 }
             }

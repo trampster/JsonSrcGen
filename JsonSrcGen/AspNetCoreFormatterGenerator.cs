@@ -39,6 +39,23 @@ namespace JsonSrcGen
             return flag != null ? (bool)flag.GetValue(member) : HasAttribute(member, "System.Runtime.CompilerServices.RequiredMemberAttribute");
         }
 
+        // default(T) skips an explicit parameterless struct constructor (C# 10+). Use new T() only when such a constructor
+        // exists and is usable; otherwise new T() is identical to default(T) or would not compile.
+        static bool HasExplicitAccessibleConstructor(Compilation compilation, string fullName)
+        {
+            INamedTypeSymbol type = null;
+            for (string name = fullName; type == null; )
+            {
+                type = compilation.GetTypeByMetadataName(name);
+                int dot = name.LastIndexOf('.');
+                if (type != null || dot < 0) break;
+                name = name.Substring(0, dot) + "+" + name.Substring(dot + 1); // nested types use '+'
+            }
+            return type != null && type.IsValueType &&
+                type.InstanceConstructors.Any(c => c.Parameters.Length == 0 && !c.IsImplicitlyDeclared) &&
+                CanConstruct(type, compilation);
+        }
+
         static bool HasAttribute(ISymbol symbol, string name) => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == name);
 
         const string Collections = "global::System.Collections.Generic.";
@@ -53,6 +70,7 @@ namespace JsonSrcGen
             internal bool Readable = true;
             internal bool Writable = true;
             internal bool NullableAlias;
+            internal bool UseNew; // struct with an accessible explicit parameterless constructor
         }
 
         internal static string Generate(Compilation compilation, IEnumerable<JsonClass> classes,
@@ -73,7 +91,8 @@ namespace JsonSrcGen
             var roots = new List<Root>();
             foreach (var c in models.Values.Where(c => c.CanFormatMvcRoot && !cyclic.Contains(c.FullName)))
                 roots.Add(new Root("global::" + c.FullName, c.StructRef ? RootKind.Struct : RootKind.Class)
-                { Readable = c.CanReadMvcRoot, Writable = !withDictionary.Contains(c.FullName), NullableAlias = c.StructRef });
+                { Readable = c.CanReadMvcRoot, Writable = !withDictionary.Contains(c.FullName), NullableAlias = c.StructRef,
+                  UseNew = c.StructRef && HasExplicitAccessibleConstructor(compilation, c.FullName) });
             foreach (var t in lists.Where(t => !ContainsCycle(t)))
                 roots.Add(new Root($"{Collections}List<global::{t.FullName}>", RootKind.Sequence)
                 { ReadType = $"{Collections}List<global::{t.FullNameWithNullableAnnotation}>", Writable = !ContainsDictionary(t) });
@@ -205,7 +224,7 @@ namespace JsonSrcGen
                 Line(isClass ? "if (IsNull(json)) return null;" : $"if (modelType == typeof({root.Type}?) && IsNull(json)) return null;");
                 // The input formatter has already trimmed JSON whitespace.
                 Line("if (json.IsEmpty || json[0] != (byte)'{') throw new global::JsonSrcGen.InvalidJsonException(\"Expected a JSON object.\");");
-                Line($"var value = {(isClass ? $"new {root.Type}()" : $"default({root.Type})")};");
+                Line($"var value = {(isClass ? $"new {root.Type}()" : $"{(root.UseNew ? $"new {root.Type}()" : $"default({root.Type})")}")};");
                 Line($"EnsureEnd(Converter.FromJson({(isClass ? "" : "ref ")}value, json));");
                 Line("return value;");
             }
@@ -258,7 +277,9 @@ namespace JsonSrcGen
 
         static string EmitTypeIndex(Compilation compilation, List<Root> roots)
         {
-            // Measured crossover: if-chain beats FrozenDictionary up to ~16 comparisons; see Benchmarks.AspNetCore/README.md.
+            // Measured: an if-chain beats a dictionary up to ~16 comparisons (see Benchmarks.AspNetCore/README.md). Above that the
+            // choice is immaterial (a few ns per lookup): TypeDispatchN32 shows FrozenDictionary about equal to Dictionary, and
+            // ConcurrentDictionary faster on a miss. FrozenDictionary is kept where available; it is not a measured win.
             // The threshold counts if-chain entries (roots plus their T? aliases), not roots.
             const int LinearSearchThreshold = 16;
             var indices = roots.Select((root, index) => (root, index)).ToDictionary(p => p.root.Type, p => p.index);
