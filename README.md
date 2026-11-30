@@ -51,7 +51,7 @@ When the converter skips a property that the model does not declare, it can misr
 
 This affects all JsonSrcGen deserialization (`JsonConverter.FromJson` with string or UTF-8 input), not only MVC. `ValidateJson` does **not** mitigate it, because these bodies are valid JSON. Do not assume that unknown scalar or simple string values are always safe: the escaped-quote property-name case above needs no array or complex value.
 
-The skipping of unknown *values* is addressed by a separate pull request, [#77](https://github.com/trampster/JsonSrcGen/pull/77), but #77 alone does **not** lift this warning: the property-name case needs its own core fix (escape-aware property-name reading in `JsonSrcGen.Inputs`). Keep the warning until both fixes are released; until then use System.Text.Json for such models.
+Both cases, the skipping of unknown *values* and escape-aware reading of property *names*, are fixed in a separate pull request, [#77](https://github.com/trampster/JsonSrcGen/pull/77). It changes the converter's parsing code, so it is measured and reviewed on its own against the no-regression rule. Keep this warning until #77 is merged and released; until then use System.Text.Json for such models.
 
 ### Supported MVC root types
 
