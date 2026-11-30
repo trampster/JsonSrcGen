@@ -104,7 +104,7 @@ namespace JsonSrcGen
                         // Consume incomplete reads so flow control can admit the rest of the body.
                         if (rented == null || rented.Length < required)
                         {
-                            var next = global::System.Buffers.ArrayPool<byte>.Shared.Rent(NextCapacity(rented?.Length ?? 0, required, declared));
+                            var next = RentBytes(NextCapacity(rented?.Length ?? 0, required, declared));
                             if (rented != null)
                             {
                                 rented.AsSpan(0, length).CopyTo(next);
@@ -129,10 +129,18 @@ namespace JsonSrcGen
             }
         }
 
+        // Buffers above 1 MiB are allocated directly and never returned to ArrayPool.Shared, so a large request
+        // cannot leave big arrays retained in the process-wide pool. Smaller buffers are pooled.
+        const int PoolLimit = 1024 * 1024;
+
+        static byte[] RentBytes(int length) => length > PoolLimit ? new byte[length] : global::System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+
+        static char[] RentChars(int length) => length > PoolLimit ? new char[length] : global::System.Buffers.ArrayPool<char>.Shared.Rent(length);
+
         static void ReturnBodyBuffer(byte[] buffer, int length)
         {
             buffer.AsSpan(0, length).Clear();
-            global::System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+            if (buffer.Length <= PoolLimit) global::System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
 
 #if NET6_0_OR_GREATER
@@ -164,14 +172,14 @@ namespace JsonSrcGen
                 if (bytes.IsEmpty || encoding.CodePage == global::System.Text.Encoding.UTF8.CodePage)
                     return ParseUtf8(context, index, bytes);
 
-                chars = global::System.Buffers.ArrayPool<char>.Shared.Rent(encoding.GetCharCount(bytes));
+                chars = RentChars(encoding.GetCharCount(bytes));
                 var decoded = chars.AsSpan(0, encoding.GetChars(bytes, chars));
                 int count;
                 try { count = global::System.Text.Encoding.UTF8.GetByteCount(decoded); }
                 catch (global::System.ArgumentException) { count = int.MaxValue; } // UTF-8 byte count overflowed Int32.
                 if (count <= MaxArrayLength)
                 {
-                    utf8 = global::System.Buffers.ArrayPool<byte>.Shared.Rent(count);
+                    utf8 = RentBytes(count);
                     return ParseUtf8(context, index, utf8.AsSpan(0, global::System.Text.Encoding.UTF8.GetBytes(decoded, utf8)));
                 }
             }
@@ -194,8 +202,16 @@ namespace JsonSrcGen
             finally
             {
                 // Encoding can throw after writing part of its destination, so clear the entire buffers.
-                if (utf8 != null) global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8, clearArray: true);
-                if (chars != null) global::System.Buffers.ArrayPool<char>.Shared.Return(chars, clearArray: true);
+                if (utf8 != null)
+                {
+                    global::System.Array.Clear(utf8, 0, utf8.Length);
+                    if (utf8.Length <= PoolLimit) global::System.Buffers.ArrayPool<byte>.Shared.Return(utf8);
+                }
+                if (chars != null)
+                {
+                    global::System.Array.Clear(chars, 0, chars.Length);
+                    if (chars.Length <= PoolLimit) global::System.Buffers.ArrayPool<char>.Shared.Return(chars);
+                }
             }
             throw new global::Microsoft.AspNetCore.Http.BadHttpRequestException("Request body too large.", 413);
         }
@@ -210,7 +226,7 @@ namespace JsonSrcGen
             var model = global::JsonSrcGen.JsonSrcGenMvcDispatch.Read(index, context.ModelType, bytes, Options);
             return model == null && !context.TreatEmptyInputAsDefaultValue
                 ? global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.NoValue()
-                : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(model);
+                : global::Microsoft.AspNetCore.Mvc.Formatters.InputFormatterResult.Success(model!);
         }
     }
 

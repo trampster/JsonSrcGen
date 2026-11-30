@@ -146,6 +146,33 @@ namespace AspNetCoreTests
             Assert.That(fromUtf8.Role, Is.EqualTo("admin"), "UTF-8 input (known limitation)");
         }
 
+        const string EscapedNameJson = """{"Name":"bob","x\":0,\"Role":"admin"}""";
+
+        // Pins current behaviour (separate core flaw, not fixed by the SkipProperty PR): property names are read with a
+        // ReadToQuote that is not escape-aware, so the unknown name x":0,"Role is split and Role binds "admin".
+        // System.Text.Json reads one unknown property and leaves Role null. A core fix for property-name escapes flips this.
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task KnownLimitation_EscapedQuoteInUnknownPropertyName_CanSmuggleKnownProperty(bool validateJson)
+        {
+            var stj = Stj(EscapedNameJson);
+            Assert.That(stj.Name, Is.EqualTo("bob"));
+            Assert.That(stj.Role, Is.Null);
+
+            var r = await PostOnceAsync(EscapedNameJson, validateJson, "escaped property name");
+            AssertString(r.GetProperty("name"), "bob", "Name");
+            AssertString(r.GetProperty("role"), "admin", "Role (known limitation; a core property-name escape fix makes this null)");
+
+            var converter = new JsonConverter();
+            var fromString = new UnknownPropModel();
+            converter.FromJson(fromString, EscapedNameJson);
+            Assert.That(fromString.Role, Is.EqualTo("admin"), "string input (known limitation; a core fix makes this null)");
+
+            var fromUtf8 = new UnknownPropModel();
+            converter.FromJson(fromUtf8, Utf8.GetBytes(EscapedNameJson));
+            Assert.That(fromUtf8.Role, Is.EqualTo("admin"), "UTF-8 input (known limitation; a core fix makes this null)");
+        }
+
         const string ArrayOfObjectsOverwrite = """{"Name":"root","children":[{"Name":"a"},{"Name":"b"}]}""";
         const string ArrayOfObjectsLoss = """{"Name":"root","children":[{"Age":1},{"Age":2}],"Role":"user","Age":5}""";
 

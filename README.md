@@ -47,10 +47,11 @@ When the converter skips a property that the model does not declare, it can misr
 - `{"Name":"bob","tags":[0,"Role"],"x":"admin"}` binds `Role` to `"admin"` (System.Text.Json leaves `Role` null).
 - `{"Name":"root","children":[{"Name":"a"},{"Name":"b"}]}` makes the converter read `Name` as `"b"`; through MVC the formatter then sees leftover content and returns HTTP 400 for this valid body.
 - `{"Name":"bob","note":"\"","Role":"admin"}` loses `Role`.
+- `{"Name":"bob","x\":0,\"Role":"admin"}` binds `Role` to `"admin"`. This is a separate flaw: the object loop reads property **names** with `ReadToQuote`, which is not escape-aware, so the escaped quotes inside the unknown name `x":0,"Role` end the name early and the rest is read as a `Role` property. System.Text.Json sees one unknown property named `x":0,"Role`, so `Role` stays null. The value is a plain string, so it does not depend on skipping arrays or escaped quotes in values.
 
-This affects all JsonSrcGen deserialization (`JsonConverter.FromJson` with string or UTF-8 input), not only MVC. `ValidateJson` does **not** mitigate it, because these bodies are valid JSON. Unknown values that are numbers, booleans, `null`, or strings and objects that contain no arrays, no escaped quotes and no unbalanced `{`/`}` inside strings are skipped correctly.
+This affects all JsonSrcGen deserialization (`JsonConverter.FromJson` with string or UTF-8 input), not only MVC. `ValidateJson` does **not** mitigate it, because these bodies are valid JSON. Do not assume that unknown scalar or simple string values are always safe: the escaped-quote property-name case above needs no array or complex value.
 
-The fix is in a separate pull request: [#77](https://github.com/trampster/JsonSrcGen/pull/77). Until it is released, use System.Text.Json for such models.
+The skipping of unknown *values* is addressed by a separate pull request, [#77](https://github.com/trampster/JsonSrcGen/pull/77), but #77 alone does **not** lift this warning: the property-name case needs its own core fix (escape-aware property-name reading in `JsonSrcGen.Inputs`). Keep the warning until both fixes are released; until then use System.Text.Json for such models.
 
 ### Supported MVC root types
 
@@ -98,13 +99,13 @@ The MVC formatters use JsonSrcGen’s converters, which differ from MVC’s defa
 - An empty property name (`""`) is legal JSON, but some generated models cannot look it up and return HTTP 400. This also applies to those models inside collections.
 - By default, invalid UTF-8 in strings is replaced with U+FFFD rather than rejected. `ValidateJson` rejects invalid UTF-8 anywhere in the body.
 - By default the converter may accept invalid escapes such as `\x` in a string or a trailing comma in an array. `ValidateJson` rejects these.
-- Unknown properties are skipped, as in System.Text.Json, but an unknown value that contains an array or a string with an escaped quote can be misread: later bytes are read as property names, so a valid body can set properties it does not name, lose later properties, or (through MVC) be rejected with HTTP 400. `ValidateJson` does not change this. See [Security limitation: unknown properties](#security-limitation-unknown-properties).
+- Unknown properties are skipped, as in System.Text.Json, but an unknown value that contains an array or a string with an escaped quote, or an unknown property name containing an escaped quote, can be misread: later bytes are read as property names, so a valid body can set properties it does not name, lose later properties, or (through MVC) be rejected with HTTP 400. `ValidateJson` does not change this. See [Security limitation: unknown properties](#security-limitation-unknown-properties).
 
 Enable `ValidateJson` to check JSON grammar and UTF-8 encoding on untrusted requests; it does not protect against the unknown-property limitation above. Use System.Text.Json where you need its binding behavior.
 
 ### Buffering and memory limits
 
-The input formatter needs the entire request body in a contiguous buffer before parsing. A complete, single-segment read is parsed in place; otherwise the formatter rents a buffer. A known `Content-Length` can size the initial rental up to 64 KiB, unless more bytes have already arrived. This is a cap on the initial size hint, not a request size limit. Subsequent growth follows the bytes received. An individual buffer may have roughly twice the capacity currently needed during growth. This is not a bound on total memory: `ArrayPool` can round up rental sizes, both buffers coexist during a copy, and UTF-16 input needs additional pooled buffers for transcoding.
+The input formatter needs the entire request body in a contiguous buffer before parsing. A complete, single-segment read is parsed in place; otherwise the formatter uses a buffer: rented from `ArrayPool<T>.Shared` for sizes up to 1 MiB, allocated directly above that. Buffers above 1 MiB are never returned to the shared pool (they are cleared and left to the garbage collector), so large requests do not leave big arrays pinned in the process-wide pool; pooled buffers are cleared before they are returned. A known `Content-Length` can size the initial rental up to 64 KiB, unless more bytes have already arrived. This is a cap on the initial size hint, not a request size limit. Subsequent growth follows the bytes received. An individual buffer may have roughly twice the capacity currently needed during growth. This is not a bound on total memory: `ArrayPool` can round up rental sizes, both buffers coexist during a copy, and UTF-16 input needs additional buffers (pooled up to 1 MiB, otherwise allocated) for transcoding.
 
 The output formatter builds the entire response before writing it. The converter’s pre-existing thread-static builders retain their peak capacity on each thread for its lifetime, which can be as long as the process lifetime. Large requests and responses can therefore have a lasting effect on memory usage.
 
