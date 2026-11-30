@@ -376,18 +376,42 @@ namespace AspNetCoreTests
             Assert.That(ok, Is.EqualTo("65"));
         }
 
-        // Known difference: the converter writes non-finite numbers as bare tokens, which are not valid JSON.
+        // The converter writes non-finite numbers as bare tokens, which are not valid JSON. Non-finite double and float roots
+        // are therefore left to the next formatter: System.Text.Json's default settings refuse to write them.
         [TestCase("double-nan", "NaN")]
         [TestCase("double-positive-infinity", "Infinity")]
         [TestCase("double-negative-infinity", "-Infinity")]
         [TestCase("float-nan", "NaN")]
         [TestCase("float-positive-infinity", "Infinity")]
-        public async Task NonFiniteNumberRoot_Output_IsNotValidJson_KnownDifference(string name, string expected)
+        public async Task NonFiniteNumberRoot_Output_FallsThroughToSystemTextJson(string name, string converterText)
         {
-            var (status, _, body) = await Get("/api/value-roots/nonfinite/" + name);
-            Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(Encoding.UTF8.GetString(body), Is.EqualTo(expected));
-            Assert.Throws(Is.InstanceOf<JsonException>(), () => ReadSingleValue(body));
+            var (type, value) = ValueRootSamples.NonFinite[name];
+            Assert.That(CanWrite(type, value), Is.False, "JsonSrcGen must not write a non-finite root");
+            var nullable = typeof(Nullable<>).MakeGenericType(type);
+            Assert.That(CanWrite(nullable, value), Is.False, "nor through its Nullable<T> root");
+            Assert.That(CanWrite(typeof(object), value), Is.False, "nor through its runtime type");
+
+            // Why: the converter's own output for the value.
+            var converter = new JsonConverter();
+            var bytes = type == typeof(double) ? converter.ToJsonUtf8((double)value).ToArray() : converter.ToJsonUtf8((float)value).ToArray();
+            Assert.That(Encoding.UTF8.GetString(bytes), Is.EqualTo(converterText));
+
+            // System.Text.Json throws while writing, so the request fails instead of returning invalid JSON with HTTP 200.
+            HttpStatusCode? status = null;
+            byte[] body = Array.Empty<byte>();
+            Exception? error = null;
+            try { (status, _, body) = await Get("/api/value-roots/nonfinite/" + name); }
+            catch (Exception e) { error = e; }
+            if (error == null) Assert.That(status, Is.EqualTo(HttpStatusCode.InternalServerError), Encoding.UTF8.GetString(body));
+            else Assert.That(error.ToString(), Does.Contain("cannot be written as valid JSON").Or.Contain("JsonSerializerOptions.NumberHandling"), error.ToString());
+        }
+
+        [TestCase(typeof(double), 1.5)]
+        [TestCase(typeof(double?), -0.0)]
+        [TestCase(typeof(float), 1.5f)]
+        public void FiniteNumberRoot_IsStillWrittenByJsonSrcGen(Type type, object value)
+        {
+            Assert.That(CanWrite(type, value), Is.True);
         }
     }
 }

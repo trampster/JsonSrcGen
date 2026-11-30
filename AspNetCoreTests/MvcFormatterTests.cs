@@ -313,7 +313,7 @@ namespace AspNetCoreTests
             var name = string.Concat(Enumerable.Repeat(Multibyte, 8000)); // real UTF-8 payload, > 64 KB
             var bytes = Utf8.GetBytes("{\"Id\":5,\"full_name\":\"" + name + "\"}");
             Assert.That(bytes.Length, Is.GreaterThan(64 * 1024));
-            // Echo through a negotiated UTF-16 response: known limitation, JsonUtf8Builder overflows on large multibyte UTF-8 output.
+            // Echo through a negotiated UTF-16 response, which is transcoded from the converter's UTF-8 output in chunks.
             var r = await Send(HttpMethod.Post, "/api/item", new FragmentedContent(bytes, 331, "application/json"),
                 req => req.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-16")));
             AssertOk(r);
@@ -375,10 +375,38 @@ namespace AspNetCoreTests
         [TestCase(65536, 65537, 100000L, 100000)] // Don't double past a known end.
         [TestCase(65536, 65537, 1000000L, 131072)]
         [TestCase(65536, 65537, null, 131072)]
-        [TestCase(65536, 90000, 80000L, 90000)] // Received bytes take precedence over the hint.
+        // Once more than the declared length has arrived (request decompression keeps the compressed Content-Length; middleware
+        // can replace Request.Body), the declared length is ignored and growth stays geometric instead of exact (quadratic).
+        [TestCase(65536, 90000, 80000L, 131072)]
+        [TestCase(100000, 100001, 100000L, 200000)]
+        [TestCase(131072, 135168, 100L, 262144)]
+        [TestCase(0, 4096, 100L, 16384)] // First read already exceeds the declared length: sized as for an unknown length.
+        [TestCase(0, 70000, 1000L, 140000)]
+        [TestCase(65536, 300000, 1000000L, 300000)] // A large read is taken whole; the next growth doubles it.
         public void BodyBuffer_GrowsWithReceivedData(int current, int received, long? declared, int expected)
         {
             Assert.That(JsonSrcGenInputFormatter.NextCapacity(current, received, declared), Is.EqualTo(expected));
+        }
+
+        [TestCase(100L)] // declared length far below the bytes received
+        [TestCase(null)]
+        [TestCase(8L * 1024 * 1024)] // declared length correct
+        public void BodyBuffer_GrowthIsGeometric_WhateverTheDeclaredLength(long? declared)
+        {
+            // 8 MiB arriving 4 KiB at a time, as from a decompression stream: the sum of all buffer sizes stays linear.
+            const int body = 8 * 1024 * 1024, chunk = 4096;
+            long allocated = 0;
+            int capacity = 0, grows = 0;
+            for (int received = chunk; received <= body; received += chunk)
+            {
+                if (capacity >= received) continue;
+                capacity = JsonSrcGenInputFormatter.NextCapacity(capacity, received, declared);
+                Assert.That(capacity, Is.GreaterThanOrEqualTo(received));
+                allocated += capacity;
+                grows++;
+            }
+            Assert.That(allocated, Is.LessThan(4L * body), $"{grows} buffers");
+            Assert.That(grows, Is.LessThan(20));
         }
 
         [Test]

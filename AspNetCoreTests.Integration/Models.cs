@@ -64,6 +64,14 @@ namespace AspNetCoreTests.Integration
         [HttpPost("ns")] public NewtonsoftOnly EchoNs(NewtonsoftOnly value) => value;
 
         [HttpGet("big")] public Payload Big(int items, int blob) => TestData.Build(items, blob);
+
+        // A small response describing a (possibly large) request, so allocation measurements see mostly the request side.
+        [HttpPost("payload-summary")]
+        public Item Summary(Payload value) => new Item
+        {
+            Id = value.Blob.Length,
+            Name = value.Id + ":" + value.Items.Count + ":" + (value.Items.Count > 0 ? value.Items[value.Items.Count - 1].Name : "") + ":" + value.Blob.Trim('x').Length,
+        };
     }
 
     public static class TestData

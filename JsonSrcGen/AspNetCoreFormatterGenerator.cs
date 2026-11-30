@@ -110,7 +110,8 @@ namespace JsonSrcGen
                 write.AppendLine($"                    var value = ({root.Type})obj;");
                 string arg = root.Kind == RootKind.Struct ? "ref value" : "value";
                 write.AppendLine($"                    if (utf8) Write(response, Converter.ToJsonUtf8({arg}));");
-                write.AppendLine($"                    else Write(response, Converter.ToJson({arg}), encoding);");
+                // Other encodings transcode the UTF-8 output; the UTF-16 JsonStringBuilder (ToJson) is not used.
+                write.AppendLine($"                    else Write(response, Converter.ToJsonUtf8({arg}), encoding);");
                 write.AppendLine("                    return;");
                 write.AppendLine("                }");
             }
@@ -257,14 +258,15 @@ namespace JsonSrcGen
 
         static string EmitTypeIndex(Compilation compilation, List<Root> roots)
         {
-            // Measured crossover: if-chain beats FrozenDictionary up to ~16 roots; see Benchmarks.AspNetCore/README.md.
+            // Measured crossover: if-chain beats FrozenDictionary up to ~16 comparisons; see Benchmarks.AspNetCore/README.md.
+            // The threshold counts if-chain entries (roots plus their T? aliases), not roots.
             const int LinearSearchThreshold = 16;
             var indices = roots.Select((root, index) => (root, index)).ToDictionary(p => p.root.Type, p => p.index);
             for (int i = 0; i < roots.Count; i++)
                 if (roots[i].NullableAlias && !indices.ContainsKey(roots[i].Type + "?")) indices.Add(roots[i].Type + "?", i);
 
             var code = new StringBuilder();
-            if (roots.Count <= LinearSearchThreshold)
+            if (indices.Count <= LinearSearchThreshold)
             {
                 code.AppendLine("        internal static int GetTypeIndex(global::System.Type? type)");
                 code.AppendLine("        {");

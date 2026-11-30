@@ -101,6 +101,40 @@ namespace JsonSrcGen.GeneratorTests
             Assert.That(run.Converter, Does.Contain("FromJson(Sample.Person value, ReadOnlySpan<byte> json)"));
         }
 
+        static int IfChainEntries(string formatter) =>
+            formatter.Split('\n').Count(line => line.TrimStart().StartsWith("if (type == typeof(", StringComparison.Ordinal));
+
+        // The if-chain/FrozenDictionary threshold (16) counts if-chain entries, i.e. roots plus the T? alias of each struct
+        // root, not roots alone. Both variants add the same number of roots; the struct adds one more entry (its alias).
+        [TestCase(false, 16)]
+        [TestCase(true, 17)]
+        public void TypeIndex_Threshold_CountsNullableAliasEntries(bool withStruct, int expectedEntries)
+        {
+            int baseline = IfChainEntries(_mvc.Sources[GeneratorHarness.FormatterHint]);
+            Assert.That(baseline, Is.GreaterThan(0).And.LessThan(16), "the sample alone must use the if-chain");
+            var extra = new System.Text.StringBuilder("namespace Extra\n{\n");
+            for (int i = 0; i < 16 - baseline; i++)
+                extra.AppendLine($"    [JsonSrcGen.Json] public {(withStruct && i == 0 ? "struct" : "class")} M{i} {{ public int X {{ get; set; }} }}");
+            extra.AppendLine("}");
+
+            var run = GeneratorHarness.Run(GeneratorHarness.BranchGeneratorPath, withAspNetCore: true, extraSource: extra.ToString());
+            Assert.That(run.GeneratorDiagnostics, Is.Empty, string.Join(Environment.NewLine, run.GeneratorDiagnostics));
+            Assert.That(run.OutputErrors, Is.Empty, string.Join(Environment.NewLine, run.OutputErrors));
+            var formatter = run.Sources[GeneratorHarness.FormatterHint];
+            int dictionaryEntries = formatter.Split('\n').Count(line => line.TrimStart().StartsWith("[typeof(", StringComparison.Ordinal));
+            if (expectedEntries <= 16)
+            {
+                Assert.That(IfChainEntries(formatter), Is.EqualTo(expectedEntries));
+                Assert.That(dictionaryEntries, Is.Zero);
+            }
+            else
+            {
+                Assert.That(IfChainEntries(formatter), Is.Zero, "more than 16 entries must use the dictionary");
+                Assert.That(dictionaryEntries, Is.EqualTo(expectedEntries));
+                Assert.That(formatter, Does.Contain("[typeof(global::Extra.M0?)]"));
+            }
+        }
+
         [Test]
         public void Formatter_IsOmitted_WhenBadHttpRequestExceptionIsUnavailable()
         {

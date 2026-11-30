@@ -10,6 +10,14 @@
 		<Description>Benchmarks backing the ASP.NET Core integration design (type dispatch, MVC formatter selection, shipped formatter read/write, Kestrel end-to-end)</Description>
 	</PropertyGroup>
 
+	<!-- results/ holds benchmark reports and evidence; never compile anything from it (it once held emitted generator copies). -->
+	<ItemGroup>
+		<Compile Remove="results/**" />
+		<None Remove="results/**" />
+		<EmbeddedResource Remove="results/**" />
+		<Content Remove="results/**" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
 		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />

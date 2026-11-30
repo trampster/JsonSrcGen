@@ -27,7 +27,7 @@ Each host has its own keep-alive `HttpClient`. Payloads: Small (1 item) and Larg
 
 * **Sequential:** 41 rounds per configuration; each round runs one ~50 ms batch of back-to-back POSTs on each host in a random order (after about 1 s warm-up per host, GC between rounds) and records the mean latency. Ratio = host / A **of the same round**.
 * **Concurrent:** the same, but each host gets a 200 ms slice with 64 client tasks; value = requests completed inside the slice (throughput; ratio above 1 is better).
-* 3 separate processes (seeds 1, 2, 3, which change the rotation), each running all four configurations, process affinity pinned to logical CPUs 0–7 (mask 0xFF; client and all four servers share them). Windows 11, i9-13905H, .NET 10.0.15, workstation GC. Raw per-batch CSVs and full per-seed tables: [results/paired-kestrel/](results/paired-kestrel/) (`summary.md`, `tables.md`, `seq-seed{1,2,3}.csv`, `conc-seed{1,2,3}.csv`). Produced at the PR head `d5b92cc` (harness added on top, uncommitted).
+* 3 separate processes (seeds 1, 2, 3, which change the rotation), each running all four configurations, process affinity pinned to logical CPUs 0–7 (mask 0xFF; client and all four servers share them). Windows 11, i9-13905H, .NET 10.0.15, workstation GC. Raw per-batch CSVs and full per-seed tables: [results/paired-kestrel/](results/paired-kestrel/) (`summary.md`, `tables.md`, `seq-seed{1,2,3}.csv`, `conc-seed{1,2,3}.csv`). Produced with the library and generator of `d5b92cc` and the harness [PairedKestrel.cs](PairedKestrel.cs) as later committed in `dac8009` (that commit changed only benchmark files and results, no library or generator code).
 
 ### Sequential (one keep-alive client; mean latency of a ~50 ms batch; ratio = host/A, below 1 = faster than A)
 
@@ -79,7 +79,7 @@ Every report states the commit it was produced at. Within one table all rows com
 
 | Report | When (local) | Produced at |
 |---|---|---|
-| **Paired in-process Kestrel A/B/C (sequential + 64 clients, 3 processes each)** | 2026-11-30 11:35–11:46 | `d5b92cc` + the uncommitted harness [PairedKestrel.cs](PairedKestrel.cs) |
+| **Paired in-process Kestrel A/B/C (sequential + 64 clients, 3 processes each)** | 2026-11-30 11:35–11:46 | `d5b92cc` library/generator + the harness [PairedKestrel.cs](PairedKestrel.cs) as committed in `dac8009` |
 | Kestrel (36 cases, one invocation of the whole class) | 2026-11-30 07:02–07:20 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (final PR head; working-tree generator, clean `bin`/`obj`) |
 | [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` (older template and converter parsing than the head; superseded by the paired concurrent run) |
 | ShippedFormatterRead (24 cases, one invocation of the whole class) | 2026-11-30 07:20–07:39 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (same tree as the Kestrel row) |

@@ -129,13 +129,11 @@ namespace JsonSrcGen
             }
         }
 
-        // Buffers above 1 MiB are allocated directly and never returned to ArrayPool.Shared, so a large request
-        // cannot leave big arrays retained in the process-wide pool. Smaller buffers are pooled.
-        const int PoolLimit = 1024 * 1024;
+        const int PoolLimit = global::JsonSrcGen.JsonSrcGenMvcDispatch.PoolLimit;
 
-        static byte[] RentBytes(int length) => length > PoolLimit ? new byte[length] : global::System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+        static byte[] RentBytes(int length) => global::JsonSrcGen.JsonSrcGenMvcDispatch.RentBytes(length);
 
-        static char[] RentChars(int length) => length > PoolLimit ? new char[length] : global::System.Buffers.ArrayPool<char>.Shared.Rent(length);
+        static char[] RentChars(int length) => global::JsonSrcGen.JsonSrcGenMvcDispatch.RentChars(length);
 
         // Clear only buffers that go back to the shared pool; unpooled buffers are left to the garbage collector.
         static void ReturnBodyBuffer(byte[] buffer, int length)
@@ -153,11 +151,15 @@ namespace JsonSrcGen
 
         internal static int NextCapacity(int current, int required, long? declared)
         {
-            // Bound the initial allocation from Content-Length; grow only as more data arrives.
+            // Content-Length is only a size hint: it bounds the first allocation (at most 64 KiB) and keeps doubling from
+            // overshooting a known end. It does not always describe the bytes BodyReader returns (request decompression keeps
+            // the compressed length; middleware can replace Request.Body), so once more data than declared has arrived it is
+            // ignored. Growth is geometric in every case: at least double the current buffer, or exactly what was received.
+            long? hint = declared.HasValue && required <= declared.Value ? declared : null;
             long growth = current != 0 ? 2L * current
-                : declared.HasValue ? 64 * 1024
+                : hint.HasValue ? 64 * 1024
                 : global::System.Math.Max(2L * required, 16 * 1024);
-            long cap = global::System.Math.Min(declared ?? MaxArrayLength, MaxArrayLength);
+            long cap = global::System.Math.Min(hint ?? MaxArrayLength, MaxArrayLength);
             return (int)global::System.Math.Max(required, global::System.Math.Min(growth, cap));
         }
 
@@ -281,6 +283,11 @@ namespace JsonSrcGen
 
         public override bool CanWriteResult(global::Microsoft.AspNetCore.Mvc.Formatters.OutputFormatterCanWriteContext context)
         {
+            // The converter writes NaN and infinities as bare tokens, which are not valid JSON. Leave such double and float
+            // roots to the next formatter (System.Text.Json rejects them by default). Values inside models and collections are not checked.
+            if (context.Object is double d && !double.IsFinite(d)) return false;
+            if (context.Object is float f && !float.IsFinite(f)) return false;
+
             var runtimeType = SerializedType(context.Object, context.ObjectType);
             if (runtimeType == null || runtimeType == context.ObjectType) return base.CanWriteResult(context);
 
@@ -329,6 +336,14 @@ namespace JsonSrcGen
     {
         static readonly global::JsonSrcGen.JsonConverter Converter = new global::JsonSrcGen.JsonConverter();
         static readonly byte[] Null = global::System.Text.Encoding.UTF8.GetBytes("null");
+
+        // Buffers above 1 MiB are allocated directly and never returned to ArrayPool.Shared, so a large request
+        // cannot leave big arrays retained in the process-wide pool. Smaller buffers are pooled.
+        internal const int PoolLimit = 1024 * 1024;
+
+        internal static byte[] RentBytes(int length) => length > PoolLimit ? new byte[length] : global::System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+
+        internal static char[] RentChars(int length) => length > PoolLimit ? new char[length] : global::System.Buffers.ArrayPool<char>.Shared.Rent(length);
 
 /*TypeIndex*/
         static bool IsWhitespace(byte c) => c == 32 || c == 9 || c == 10 || c == 13;
@@ -401,7 +416,7 @@ namespace JsonSrcGen
             if (obj == null)
             {
                 if (utf8) Write(response, Null);
-                else Write(response, "null".AsSpan(), encoding);
+                else Write(response, Null, encoding);
                 return;
             }
             switch (index)
@@ -417,11 +432,34 @@ namespace JsonSrcGen
             response.BodyWriter.Write(json);
         }
 
-        static void Write(global::Microsoft.AspNetCore.Http.HttpResponse response, global::System.ReadOnlySpan<char> json, global::System.Text.Encoding encoding)
+        // Other response encodings (for example UTF-16 through Accept-Charset) transcode the converter's UTF-8 output in chunks,
+        // so the MVC path never uses the UTF-16 JsonStringBuilder. The chunk buffer is pooled and cleared before it is returned.
+        const int TranscodeChunkChars = 4096;
+
+        static void Write(global::Microsoft.AspNetCore.Http.HttpResponse response, global::System.ReadOnlySpan<byte> json, global::System.Text.Encoding encoding)
         {
-            int length = encoding.GetByteCount(json);
             var writer = response.BodyWriter;
-            writer.Advance(encoding.GetBytes(json, writer.GetSpan(length)));
+            var decoder = global::System.Text.Encoding.UTF8.GetDecoder();
+            var encoder = encoding.GetEncoder();
+            char[] chars = RentChars(TranscodeChunkChars);
+            try
+            {
+                while (true)
+                {
+                    decoder.Convert(json, chars, true, out int bytesUsed, out int charsUsed, out bool completed);
+                    json = json.Slice(bytesUsed);
+                    bool last = completed && json.IsEmpty;
+                    var decoded = new global::System.ReadOnlySpan<char>(chars, 0, charsUsed);
+                    int length = encoder.GetByteCount(decoded, last);
+                    if (length > 0) writer.Advance(encoder.GetBytes(decoded, writer.GetSpan(length), last));
+                    if (last) return;
+                }
+            }
+            finally
+            {
+                global::System.Array.Clear(chars, 0, chars.Length);
+                global::System.Buffers.ArrayPool<char>.Shared.Return(chars);
+            }
         }
     }
 }
