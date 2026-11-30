@@ -22,18 +22,25 @@ using Microsoft.Extensions.Options;
 
 namespace Benchmarks.AspNetCore
 {
-    // In-process interleaved Kestrel comparison. Four real Kestrel hosts (HTTP/1.1, 127.0.0.1) live in ONE process:
+    // In-process interleaved Kestrel comparison. Real Kestrel hosts (HTTP/1.1, 127.0.0.1) live in ONE process (select with --hosts):
     //   A  = AddControllers() default System.Text.Json reflection
     //   A2 = identical second STJ-reflection host (A/A noise floor)
     //   B  = STJ source-generated context
     //   C  = AddJsonSrcGen()
+    // Design alternatives (all built on the shipped C unless stated):
+    //   C_CL       = shipped read + hand-written pipe writer that sets the response Content-Length (Shipped_Read_PipeWrite_WithContentLength)
+    //   C_HANDREAD = hand-written Request.Body-into-Content-Length-buffer reader + shipped write (Hand_Read_Shipped_Write)
+    //   C_VJ       = AddJsonSrcGen(o => o.ValidateJson = true)
     // Each round runs one short batch per host in a random order, so slow drift (thermal, other processes, GC state) hits all hosts alike
     // and the per-round ratio against A cancels it. Usage:
-    //   --paired-kestrel --mode seq|conc --seed N [--rounds 41] [--batch-ms 50] [--slice-ms 200] [--clients 64] [--affinity 0xFF] --out dir
+    //   --paired-kestrel --mode seq|conc --seed N [--rounds 41] [--batch-ms 50] [--slice-ms 200] [--clients 64] [--affinity 0xFF] [--hosts A,A2,B,C,C_CL,C_HANDREAD,C_VJ] [--gc-per-batch] --out dir
+    //   --gc-per-batch forces GC.Collect + WaitForPendingFinalizers before EVERY host batch (default: once per round, before the shuffled batches).
+    //   Server GC: set DOTNET_gcServer=1. Every CSV row also records the process-wide GC collection counts (gen0/1/2) during that batch.
     //   --paired-report dir      (aggregates every CSV in dir into markdown tables)
     public static class PairedKestrel
     {
-        static readonly string[] HostNames = { "A", "A2", "B", "C" };
+        static readonly string[] AllHosts = { "A", "A2", "B", "C", "C_CL", "C_HANDREAD", "C_VJ" };
+        static string[] HostNames;
 
         sealed class Host { public string Name; public WebApplication App; public Uri Address; public HttpClient Client; }
 
@@ -52,19 +59,37 @@ namespace Benchmarks.AspNetCore
             int sliceMs = int.Parse(Arg(args, "--slice-ms", "200"));
             int clients = int.Parse(Arg(args, "--clients", "64"));
             string affinity = Arg(args, "--affinity", "");
+            HostNames = Arg(args, "--hosts", "A,A2,B,C").Split(',');
+            bool gcPerBatch = args.Contains("--gc-per-batch");
             string outDir = Arg(args, "--out", "results/paired-kestrel");
             Directory.CreateDirectory(outDir);
             if (affinity.Length > 0)
                 Process.GetCurrentProcess().ProcessorAffinity = (IntPtr)Convert.ToInt64(affinity.Replace("0x", ""), 16);
-            Console.WriteLine($"paired-kestrel mode={mode} seed={seed} rounds={rounds} batchMs={batchMs} sliceMs={sliceMs} clients={clients} affinity={Process.GetCurrentProcess().ProcessorAffinity} gc={(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")}");
+            Console.WriteLine($"paired-kestrel mode={mode} seed={seed} rounds={rounds} batchMs={batchMs} sliceMs={sliceMs} clients={clients} affinity={Process.GetCurrentProcess().ProcessorAffinity} gc={(System.Runtime.GCSettings.IsServerGC ? "server" : "workstation")} gcPerBatch={gcPerBatch} hosts={string.Join(",", HostNames)}");
 
             var hosts = new List<Host>();
-            hosts.Add(await Start("A", _ => { }));
-            hosts.Add(await Start("A2", _ => { }));
-            hosts.Add(await Start("B", mvc => mvc.AddJsonOptions(o => o.JsonSerializerOptions.TypeInfoResolver = MvcStjContext.Default)));
-            hosts.Add(await Start("C", mvc => mvc.AddJsonSrcGen()));
+            foreach (var name in HostNames)
+                hosts.Add(name switch
+                {
+                    "A" or "A2" => await Start(name, _ => { }),
+                    "B" => await Start(name, mvc => mvc.AddJsonOptions(o => o.JsonSerializerOptions.TypeInfoResolver = MvcStjContext.Default)),
+                    "C" => await Start(name, mvc => mvc.AddJsonSrcGen()),
+                    "C_VJ" => await Start(name, mvc => mvc.AddJsonSrcGen(o => o.ValidateJson = true)),
+                    "C_CL" => await Start(name, mvc =>
+                    {
+                        mvc.AddJsonSrcGen();
+                        mvc.Services.Configure<MvcOptions>(o => o.OutputFormatters.Insert(0, new HandPipeOutputFormatter(true)));
+                    }),
+                    "C_HANDREAD" => await Start(name, mvc =>
+                    {
+                        mvc.AddJsonSrcGen();
+                        mvc.Services.Configure<MvcOptions>(o => o.InputFormatters.Insert(0, new HandStreamInputFormatter()));
+                    }),
+                    _ => throw new ArgumentException("unknown host " + name),
+                });
+            if (!HostNames.Contains("A") || !HostNames.Contains("C")) throw new ArgumentException("--hosts must include A and C");
 
-            var csv = new StringBuilder("mode,seed,payload,chunked,round,order,host,count,elapsed_ms,value\n");
+            var csv = new StringBuilder("mode,seed,payload,chunked,round,order,host,count,elapsed_ms,value,gc0,gc1,gc2\n");
             foreach (var payload in new[] { PayloadSize.Small_1Item, PayloadSize.Large_1000Items })
             foreach (var chunked in new[] { false, true })
             {
@@ -83,15 +108,17 @@ namespace Benchmarks.AspNetCore
                 for (int r = 0; r < rounds; r++)
                 {
                     var order = hosts.OrderBy(_ => rng.Next()).ToList();
-                    GC.Collect(); GC.WaitForPendingFinalizers();
+                    if (!gcPerBatch) { GC.Collect(); GC.WaitForPendingFinalizers(); }
                     int pos = 0;
                     foreach (var h in order)
                     {
+                        if (gcPerBatch) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+                        int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
                         (int n, double ms) = mode == "seq"
                             ? await SeqBatch(h, path, body, chunked, batchMs)
                             : await ConcSlice(h, path, body, chunked, sliceMs, clients);
                         double v = mode == "seq" ? ms / n : n / (ms / 1000.0); // mean latency ms, or requests/s
-                        csv.AppendLine(string.Join(",", mode, seed, payload, chunked ? "chunked" : "fixed", r, pos++, h.Name, n, ms.ToString("F4"), v.ToString("F5")));
+                        csv.AppendLine(string.Join(",", mode, seed, payload, chunked ? "chunked" : "fixed", r, pos++, h.Name, n, ms.ToString("F4"), v.ToString("F5"), GC.CollectionCount(0) - g0, GC.CollectionCount(1) - g1, GC.CollectionCount(2) - g2));
                         perHost[h.Name].Add(v);
                     }
                 }
@@ -142,7 +169,7 @@ namespace Benchmarks.AspNetCore
                 var bytes = await Post(h, path, body, chunked);
                 Bodies.AssertOutput(payload, bytes, h.Name);
                 bool pascal = Encoding.UTF8.GetString(bytes).Contains("\"Id\":");
-                if (pascal != (h.Name == "C")) throw new InvalidOperationException(h.Name + ": wrong serializer wrote the response (casing check).");
+                if (pascal != h.Name.StartsWith("C")) throw new InvalidOperationException(h.Name + ": wrong serializer wrote the response (casing check).");
             }
             // Only the JsonSrcGen input formatter produces this model-state message.
             foreach (var h in hosts)
@@ -151,13 +178,39 @@ namespace Benchmarks.AspNetCore
                 using var r = await h.Client.PostAsync(new Uri(h.Address, "/echo/item"), bad);
                 var t = await r.Content.ReadAsStringAsync();
                 bool jsg = t.Contains("The JSON request body is invalid.");
-                if (jsg != (h.Name == "C") || (h.Name == "C" && (int)r.StatusCode != 400)) throw new InvalidOperationException(h.Name + ": input formatter identity check failed: " + (int)r.StatusCode + " " + t);
+                bool expectJsg = h.Name == "C" || h.Name == "C_CL" || h.Name == "C_VJ"; // C_HANDREAD replaces the input formatter
+                if (h.Name == "C_HANDREAD") continue;
+                if (jsg != expectJsg || (expectJsg && (int)r.StatusCode != 400)) throw new InvalidOperationException(h.Name + ": input formatter identity check failed: " + (int)r.StatusCode + " " + t);
             }
-            var o = hosts[3].App.Services.GetRequiredService<IOptions<MvcOptions>>().Value;
+            var o = hosts.First(x => x.Name == "C").App.Services.GetRequiredService<IOptions<MvcOptions>>().Value;
             int ii = o.InputFormatters.ToList().FindIndex(x => x is JsonSrcGenInputFormatter), ij = o.InputFormatters.ToList().FindIndex(x => x is SystemTextJsonInputFormatter);
             int oi = o.OutputFormatters.ToList().FindIndex(x => x is JsonSrcGenOutputFormatter), oj = o.OutputFormatters.ToList().FindIndex(x => x is SystemTextJsonOutputFormatter);
             if (ii < 0 || oi < 0 || ii > ij || oi > oj)
                 throw new InvalidOperationException("C is not using the JsonSrcGen formatters first.");
+            // Design alternatives: the hand-written formatters must be first (and called), and C_CL must really set Content-Length.
+            Host Get(string n) => hosts.FirstOrDefault(x => x.Name == n);
+            foreach (var (n, inT, outT) in new[] { ("C_CL", typeof(JsonSrcGenInputFormatter), typeof(HandPipeOutputFormatter)), ("C_HANDREAD", typeof(HandStreamInputFormatter), typeof(JsonSrcGenOutputFormatter)) })
+            {
+                var h = Get(n); if (h == null) continue;
+                var mo = h.App.Services.GetRequiredService<IOptions<MvcOptions>>().Value;
+                var ins = mo.InputFormatters.Select(x => x.GetType()).ToList(); var outs = mo.OutputFormatters.Select(x => x.GetType()).ToList();
+                if (ins.IndexOf(inT) < 0 || ins.IndexOf(inT) > ins.IndexOf(typeof(SystemTextJsonInputFormatter)) || outs.IndexOf(outT) < 0 || outs.IndexOf(outT) > outs.IndexOf(typeof(SystemTextJsonOutputFormatter)))
+                    throw new InvalidOperationException(n + ": first formatters are not the expected ones.");
+            }
+            foreach (var h in hosts)
+            {
+                using var content = Content(body, chunked);
+                using var resp = await h.Client.SendAsync(new HttpRequestMessage(HttpMethod.Post, new Uri(h.Address, path)) { Content = content }, HttpCompletionOption.ResponseHeadersRead);
+                bool hasCl = resp.Content.Headers.ContentLength.HasValue && resp.Headers.TransferEncodingChunked != true;
+                if (h.Name == "C_CL" && !hasCl) throw new InvalidOperationException("C_CL did not set Content-Length.");
+                Console.WriteLine($"    {h.Name}: response Content-Length header {(hasCl ? "present" : "absent (chunked)")}");
+            }
+            if (Get("C_HANDREAD") != null)
+            {
+                long before = HandStreamInputFormatter.Calls;
+                await Post(Get("C_HANDREAD"), path, body, chunked);
+                if (HandStreamInputFormatter.Calls - before != 1) throw new InvalidOperationException("C_HANDREAD hand reader was not called.");
+            }
         }
 
         static async Task<(int, double)> SeqBatch(Host h, string path, byte[] body, bool chunked, int ms)
@@ -194,43 +247,59 @@ namespace Benchmarks.AspNetCore
             return s[lo] + (s[hi] - s[lo]) * (pos - lo);
         }
 
-        // ---- Report: per (mode, payload, variant, seed): median ratio vs A over rounds with IQR and range ----
+        // ---- Report: per (mode, payload, variant): median per-round ratio vs A and vs C, pooled IQR and min..max over all rounds,
+        //      and the range of the per-seed medians. A2/A is the A/A noise floor. Also GC collections per 1000 requests. ----
         public static void Report(string dir)
         {
-            var rows = new List<(string mode, int seed, string payload, string variant, int round, string host, double v)>();
+            var rows = new List<(string mode, int seed, string payload, string variant, int round, string host, double v, int n, int g0, int g1, int g2)>();
             foreach (var f in Directory.GetFiles(dir, "*.csv"))
                 foreach (var line in File.ReadLines(f).Skip(1))
                 {
                     var p = line.Split(',');
-                    rows.Add((p[0], int.Parse(p[1]), p[2], p[3], int.Parse(p[4]), p[6], double.Parse(p[9], System.Globalization.CultureInfo.InvariantCulture)));
+                    var ci = System.Globalization.CultureInfo.InvariantCulture;
+                    rows.Add((p[0], int.Parse(p[1]), p[2], p[3], int.Parse(p[4]), p[6], double.Parse(p[9], ci), int.Parse(p[7]),
+                        p.Length > 10 ? int.Parse(p[10]) : -1, p.Length > 11 ? int.Parse(p[11]) : -1, p.Length > 12 ? int.Parse(p[12]) : -1));
                 }
             var sb = new StringBuilder();
+            string[] order = { "A", "A2", "B", "C", "C_CL", "C_HANDREAD", "C_VJ" };
             foreach (var mode in new[] { "seq", "conc" })
             {
                 var m = rows.Where(r => r.mode == mode).ToList();
                 if (m.Count == 0) continue;
+                int nSeeds = m.Select(r => r.seed).Distinct().Count();
                 sb.AppendLine(mode == "seq"
-                    ? "### Sequential (mean latency per ~50 ms batch; ratio = host / A, <1 means faster than A)\n"
-                    : "### Concurrent, 64 clients (requests completed per fixed slice; ratio = host / A, >1 means more throughput than A)\n");
-                sb.AppendLine("| Payload | Variant | Seed | Host | Median ratio | p25..p75 | min..max | A median |");
+                    ? "### Sequential (mean latency per ~50 ms batch; ratio = host / base, <1 means faster than base)\n"
+                    : "### Concurrent, 64 clients (requests completed per fixed slice; ratio = host / base, >1 means more throughput than base)\n");
+                sb.AppendLine($"Pooled over {nSeeds} seed(s) x rounds. 'IQR' = p25..p75 of per-round ratios; 'seed medians' = min..max of the per-seed median ratios.\n");
+                sb.AppendLine("| Payload | Request | Host | vs | Median ratio | IQR | min..max | seed medians |");
                 sb.AppendLine("|---|---|---|---|---|---|---|---|");
+                var hostsPresent = order.Where(h => m.Any(r => r.host == h)).ToList();
                 foreach (var g in m.GroupBy(r => (r.payload, r.variant)).OrderBy(g => g.Key.payload).ThenBy(g => g.Key.variant))
                 {
-                    foreach (var seed in g.Select(r => r.seed).Distinct().OrderBy(x => x).Cast<int?>().Append(null))
+                    foreach (var host in hostsPresent)
+                    foreach (var bas in new[] { "A", "C" })
                     {
-                        var sel = g.Where(r => seed == null || r.seed == seed).ToList();
-                        foreach (var host in new[] { "C", "B", "A2" })
-                        {
-                            var ratios = new List<double>();
-                            foreach (var rr in sel.GroupBy(r => (r.seed, r.round)))
-                            {
-                                double a = rr.First(r => r.host == "A").v, x = rr.First(r => r.host == host).v;
-                                ratios.Add(x / a);
-                            }
-                            var aVals = sel.Where(r => r.host == "A").Select(r => r.v).ToList();
-                            sb.AppendLine($"| {g.Key.payload} | {g.Key.variant} | {(seed?.ToString() ?? "all")} | {host}/A | {Pct(ratios, 50):F3} | {Pct(ratios, 25):F3}..{Pct(ratios, 75):F3} | {ratios.Min():F3}..{ratios.Max():F3} | {Median(aVals):G4} {(mode == "seq" ? "ms" : "req/s")} |");
-                        }
+                        if (host == bas || (bas == "C" && host == "A2")) continue;
+                        List<double> Ratios(IEnumerable<(string mode, int seed, string payload, string variant, int round, string host, double v, int n, int g0, int g1, int g2)> sel) =>
+                            sel.GroupBy(r => (r.seed, r.round)).Select(rr => rr.First(r => r.host == host).v / rr.First(r => r.host == bas).v).ToList();
+                        var all = Ratios(g);
+                        var perSeed = g.Select(r => r.seed).Distinct().Select(s => Pct(Ratios(g.Where(r => r.seed == s)), 50)).ToList();
+                        sb.AppendLine($"| {g.Key.payload} | {g.Key.variant} | {host} | {bas} | {Pct(all, 50):F3} | {Pct(all, 25):F3}..{Pct(all, 75):F3} | {all.Min():F3}..{all.Max():F3} | {perSeed.Min():F3}..{perSeed.Max():F3} |");
                     }
+                }
+                sb.AppendLine();
+                sb.AppendLine("Absolute medians per host (" + (mode == "seq" ? "mean ms/request" : "requests/s") + ") and GC collections per 1000 requests (gen0/gen1/gen2, process-wide):\n");
+                sb.AppendLine("| Payload | Request | " + string.Join(" | ", hostsPresent) + " |");
+                sb.AppendLine("|---|---|" + string.Concat(hostsPresent.Select(_ => "---|")));
+                foreach (var g in m.GroupBy(r => (r.payload, r.variant)).OrderBy(g => g.Key.payload).ThenBy(g => g.Key.variant))
+                {
+                    var cells = hostsPresent.Select(h =>
+                    {
+                        var hr = g.Where(r => r.host == h).ToList();
+                        string gc = hr[0].g0 < 0 ? "" : $" ({hr.Sum(r => r.g0) * 1000.0 / hr.Sum(r => r.n):F1}/{hr.Sum(r => r.g1) * 1000.0 / hr.Sum(r => r.n):F1}/{hr.Sum(r => r.g2) * 1000.0 / hr.Sum(r => r.n):F2})";
+                        return Median(hr.Select(r => r.v).ToList()).ToString("G4") + gc;
+                    });
+                    sb.AppendLine($"| {g.Key.payload} | {g.Key.variant} | " + string.Join(" | ", cells) + " |");
                 }
                 sb.AppendLine();
             }

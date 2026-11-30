@@ -7,12 +7,95 @@ This round replaces the earlier hand-written-candidate suites (review finding S8
 ## How to read the numbers
 
 * **Compare rows only within one table** (one BDN invocation, one session). Absolute numbers drift by tens of percent between sessions on this laptop.
-* **BDN per-process Kestrel, Read and Write ratios are subject to large cross-process drift.** On this laptop the same master code measured up to 1.75x apart in different BenchmarkDotNet processes, so a small ratio from one process (for example 0.85–0.95) is not evidence of a small speed difference. Such tables still support **large** effects that survive that drift (read formatter about 2–2.6x faster than STJ; Large chunked Kestrel 0.69 of STJ reflection), and the byte-for-byte allocation numbers, which do not drift. **The primary end-to-end evidence is the in-process paired Kestrel run below.**
-* **Detection limit (same wording in README.md and REGRESSION.md).** Cross-process BenchmarkDotNet comparisons on this laptop resolve only large effects: interleaved master/branch runs in a quiet session agree to about 3–5%, but master-vs-master varied by up to 1.75x between BDN processes (large cross-process drift), so a ratio from separate processes cannot support a claim smaller than roughly 1.3x. In-process interleaved (paired) comparisons cancel that drift; their A/A floor (same code twice, per-round ratio) has an inter-quartile range of about ±2–3% (sequential Kestrel) to ±2–5% (64-client throughput), so a median within about 3% of 1.0 is "no measurable difference", not equality.
+* **The in-process paired Kestrel data is primary for every design decision** (response Content-Length, read strategy, ValidateJson cost, GC mode): see "Design decisions" below. **BenchmarkDotNet (BDN) cross-process numbers are "large effects only".** Each BDN table is one process; between BDN processes the same master code measured up to 1.75x apart on this laptop (REGRESSION.md), so a small ratio from one BDN process (for example 0.85–0.95) is not evidence of a small difference. They support only large effects (read formatter about 2–2.6x faster than STJ; Large chunked Kestrel about 0.69 of STJ reflection) and the allocation numbers, which do not drift. **The formatter-selection (B) and type-dispatch (A) tables are cross-process BDN and were not re-measured in-process: treat them as large effects only.**
+* **Drift between the three paired processes (seeds), from the committed tables:** the absolute A median differed by up to **1.31x sequential** (Large chunked 630.5–826.1 µs; Large fixed 1.28x, Small chunked 1.28x, Small fixed 1.12x) and up to **1.64x concurrent** (Small fixed 46,010–75,255 req/s; Small chunked 1.50x). Within each process the paired ratio is far more stable: per-seed median C/A spans 0.016–0.063 sequential and 0.007–0.085 concurrent (worst: Large chunked, 0.657–0.720 sequential and 1.463–1.548 concurrent).
+* **Detection limit.** Cross-process BDN comparisons on this laptop resolve only large effects (roughly 1.3x or more; master-vs-master varied by up to 1.75x between BDN processes, interleaved master/branch runs in a quiet session agreed to 3–5%). In-process interleaved (paired) comparisons cancel the drift; their A/A floor (A2/A, same code twice, per-round ratio) has an inter-quartile range of about ±3–5% (sequential, wider for Small fixed: 0.933..1.032) and ±3–5% (64-client throughput), with per-seed medians within 0.969–1.020 of 1.0, so a median within about 3% of 1.0 is "no measurable difference", not equality.
 * Ratios are stated with uncertainty: ± is the propagated BenchmarkDotNet 99.9% error of the two means. **Where the interval contains 1, the text says "no measurable difference"**; this is not a claim of equality. Many Kestrel rows have StdDev 5–20% of the mean (multimodal), so small differences are not resolvable there.
 * "CL" in read rows means *request* Content-Length; "Chunked" in Kestrel rows is the request framing.
 
-## Paired in-process Kestrel A/B/C: primary end-to-end evidence
+## Design decisions: in-process paired data (primary)
+
+Harness: [PairedKestrel.cs](PairedKestrel.cs), extended in this round: `--hosts A,A2,B,C,C_CL,C_HANDREAD,C_VJ` selects the hosts, `--gc-per-batch` forces `GC.Collect()` + `WaitForPendingFinalizers()` before **every** host batch (default: once per round), and every CSV row records the process-wide gen0/1/2 collection counts during the batch (the report prints collections per 1000 requests). Server GC is selected with `DOTNET_gcServer=1` (the run header prints `gc=server`). Design alternatives, all in the same process as A, A2 and C:
+
+| Host | Configuration |
+|---|---|
+| C_CL | shipped formatters, but the response is written by the hand pipe writer that sets the response `Content-Length` (`HandPipeOutputFormatter(true)`, the `Shipped_Read_PipeWrite_WithContentLength` variant). The harness verifies with `ResponseHeadersRead` that only C_CL sends a Content-Length header (all others are chunked). |
+| C_HANDREAD | hand-written `Request.Body`-into-Content-Length-buffer reader (`HandStreamInputFormatter`) + the shipped writer (`Hand_Read_Shipped_Write`); its call is verified |
+| C_VJ | `AddJsonSrcGen(o => o.ValidateJson = true)` |
+
+**Measured at:** library/generator at `15a850a1b52ff0fd995e5067bd2fb095cf5d419b` (PR head) plus the uncommitted harness changes of this round ([PairedKestrel.cs](PairedKestrel.cs), the CompileSafety csproj), 2026-11-30 12:50–13:40 local, Windows 11, i9-13905H, .NET 10.0.15, process affinity 0xFF, 3 processes (seeds 1, 2, 3) x 41 rounds x ~50 ms batches (sequential) or 200 ms slices with 64 clients (concurrent), about 1 s warm-up per host. Cells below are `median [p25..p75 of per-round ratios, pooled over 3 seeds x 41 rounds] (min..max of the three per-seed medians)`. Sequential: ratio < 1 = faster (lower latency); concurrent: ratio > 1 = more throughput. Raw CSVs and complete tables (incl. absolute medians and GC counts): [results/paired-design/](results/paired-design/), [paired-gc-ws](results/paired-gc-ws/), [paired-gc-server](results/paired-gc-server/), [paired-gc-ws-pb](results/paired-gc-ws-pb/), [paired-gc-server-pb](results/paired-gc-server-pb/); the same tables are in the repo-external summary `jsg50-final-numbers.md`.
+
+### Design alternatives, sequential (workstation GC, once-per-round collect; A2/A = A/A floor)
+
+| Payload | Request | C/A | A2/A | B/A | C_CL/C | C_HANDREAD/C | C_VJ/C | C_VJ/A |
+|---|---|---|---|---|---|---|---|---|
+| Small_1Item | fixed | 0.906 [0.858..0.948] (0.894..0.918) | 0.989 [0.933..1.032] (0.966..1.005) | 1.002 [0.959..1.041] (0.975..1.010) | 0.991 [0.941..1.040] (0.955..1.002) | 1.003 [0.967..1.075] (0.992..1.039) | 1.005 [0.968..1.088] (1.001..1.016) | 0.910 [0.869..0.967] (0.901..0.925) |
+| Small_1Item | chunked | 0.916 [0.874..0.954] (0.902..0.926) | 1.008 [0.967..1.050] (1.007..1.022) | 1.005 [0.958..1.050] (0.995..1.013) | 1.000 [0.965..1.051] (0.995..1.022) | 1.005 [0.972..1.054] (1.000..1.028) | 1.009 [0.973..1.047] (1.007..1.016) | 0.927 [0.892..0.981] (0.924..0.942) |
+| Large_1000Items | fixed | 0.683 [0.655..0.723] (0.664..0.716) | 1.004 [0.972..1.051] (0.993..1.014) | 1.003 [0.962..1.048] (0.994..1.030) | 0.986 [0.954..1.024] (0.975..0.986) | 1.001 [0.967..1.038] (0.985..1.002) | 1.232 [1.141..1.287] (1.168..1.270) | 0.834 [0.800..0.877] (0.820..0.842) |
+| Large_1000Items | chunked | 0.659 [0.631..0.690] (0.656..0.667) | 0.997 [0.975..1.028] (0.993..1.007) | 0.996 [0.955..1.028] (0.985..1.017) | 0.965 [0.918..1.005] (0.941..0.977) | 1.004 [0.959..1.048] (0.988..1.007) | 1.176 [1.132..1.255] (1.167..1.179) | 0.786 [0.755..0.818] (0.782..0.794) |
+
+### Design alternatives, 64 concurrent clients (hosts A, A2, C, C_CL only)
+
+| Payload | Request | C/A | A2/A | C_CL/C | C_CL/A |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 1.051 [0.993..1.101] (1.041..1.065) | 1.012 [0.959..1.051] (0.995..1.024) | 1.010 [0.979..1.059] (1.000..1.026) | 1.067 [1.015..1.124] (1.037..1.103) |
+| Small_1Item | chunked | 1.057 [1.006..1.116] (1.050..1.068) | 1.001 [0.944..1.053] (0.992..1.010) | 0.997 [0.924..1.044] (0.989..1.009) | 1.063 [1.011..1.112] (1.053..1.072) |
+| Large_1000Items | fixed | 1.466 [1.391..1.551] (1.453..1.512) | 0.963 [0.916..1.037] (0.956..0.966) | 0.889 [0.841..0.943] (0.862..0.892) | 1.306 [1.248..1.368] (1.296..1.337) |
+| Large_1000Items | chunked | 1.554 [1.473..1.643] (1.526..1.579) | 0.987 [0.938..1.044] (0.964..0.998) | 0.887 [0.842..0.929] (0.872..0.908) | 1.386 [1.308..1.457] (1.385..1.389) |
+
+* **Response Content-Length: leave it unset (keep).** Sequential, setting it is at most about 1.5–3.5% faster on Large (C_CL/C 0.965 chunked, 0.986 fixed; both IQRs include 1.0, and the per-seed medians never exceed 1.0) and no difference on Small (0.991, 1.000). **Concurrent (64 clients), it costs about 11% of Large throughput** (C_CL/C 0.887 chunked, 0.889 fixed; IQR 0.84..0.94 excludes 1.0, all seed medians 0.862–0.908), Small 0.997–1.010 (no difference). The multi-millisecond Windows timer-stall seen with the old formatter (below) did **not** show up as a sequential latency penalty for C_CL in this run at this head; the measurable cost now is the concurrent one. Either way the data does not favour setting the header.
+* **Read strategy: keep the shipped reader.** The hand `Request.Body` reader is indistinguishable from it end to end (C_HANDREAD/C 1.001–1.005 sequential in all four configurations, inside the floor; sequential only).
+* **ValidateJson cost: about +18–23% end to end on Large, none on Small.** C_VJ/C 1.232 (fixed) and 1.176 (chunked) on Large, 1.005 and 1.009 on Small (inside the floor); vs STJ reflection C_VJ/A is still 0.83 / 0.79 on Large and 0.91 / 0.93 on Small. This is the read-only BDN cost (1.64x of the read, about 135 µs) diluted by the rest of the HTTP round trip. Not measured concurrently.
+* **A2/A floor** (same code twice): sequential 0.989–1.008, concurrent 0.963–1.012, IQR about ±3–5% (Small fixed sequential is the widest, 0.933..1.032).
+
+### GC representativeness: workstation vs server GC, with and without a collect before every batch
+
+Same hosts A, A2, B, C in all four cells (3 seeds each). "collect/batch" = `--gc-per-batch`. Cells as above (`median [IQR] (per-seed median range)`), ratio C/A.
+
+Sequential, C/A:
+
+| Payload | Request | Workstation | Server | Workstation + collect/batch | Server + collect/batch |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 0.941 [0.889..1.016] (0.937..0.958) | 0.928 [0.890..0.980] (0.910..0.935) | 0.922 [0.894..0.952] (0.912..0.926) | 0.939 [0.880..0.991] (0.931..0.950) |
+| Small_1Item | chunked | 0.927 [0.896..0.965] (0.921..0.940) | 0.923 [0.891..0.957] (0.903..0.957) | 0.915 [0.888..0.952] (0.910..0.922) | 0.923 [0.879..0.960] (0.902..0.942) |
+| Large_1000Items | fixed | 0.715 [0.689..0.741] (0.681..0.727) | 0.754 [0.640..1.096] (0.694..1.007) | 0.678 [0.659..0.699] (0.677..0.686) | 0.680 [0.647..0.713] (0.676..0.698) |
+| Large_1000Items | chunked | 0.696 [0.661..0.742] (0.675..0.712) | 0.690 [0.615..0.960] (0.642..0.888) | 0.655 [0.632..0.682] (0.643..0.662) | 0.656 [0.625..0.682] (0.645..0.665) |
+
+Concurrent, C/A:
+
+| Payload | Request | Workstation | Server | Workstation + collect/batch | Server + collect/batch |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 1.054 [1.017..1.087] (1.050..1.054) | 1.059 [1.027..1.090] (1.053..1.062) | 1.054 [1.018..1.107] (1.036..1.101) | 1.046 [1.000..1.106] (1.033..1.059) |
+| Small_1Item | chunked | 1.055 [1.035..1.082] (1.049..1.068) | 1.056 [1.042..1.076] (1.049..1.077) | 1.052 [1.027..1.072] (1.049..1.052) | 1.051 [0.987..1.089] (0.990..1.053) |
+| Large_1000Items | fixed | 1.495 [1.442..1.554] (1.469..1.503) | 1.584 [1.442..1.738] (1.575..1.595) | 1.481 [1.429..1.527] (1.440..1.490) | 1.414 [1.282..1.581] (1.382..1.445) |
+| Large_1000Items | chunked | 1.578 [1.481..1.675] (1.542..1.591) | 1.564 [1.357..1.766] (1.476..1.697) | 1.567 [1.503..1.634] (1.530..1.597) | 1.623 [1.525..1.730] (1.540..1.639) |
+
+A/A floor A2/A, sequential:
+
+| Payload | Request | Workstation | Server | Workstation + collect/batch | Server + collect/batch |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 0.988 [0.918..1.061] (0.982..1.002) | 0.994 [0.962..1.036] (0.990..1.004) | 0.998 [0.972..1.026] (0.983..1.007) | 1.000 [0.940..1.064] (0.969..1.010) |
+| Small_1Item | chunked | 1.002 [0.949..1.045] (0.998..1.007) | 1.007 [0.978..1.035] (1.000..1.030) | 1.006 [0.974..1.036] (1.000..1.011) | 0.992 [0.952..1.039] (0.983..0.993) |
+| Large_1000Items | fixed | 0.998 [0.979..1.031] (0.993..1.001) | 1.004 [0.895..1.071] (0.990..1.020) | 1.005 [0.971..1.036] (1.004..1.008) | 1.007 [0.957..1.050] (1.002..1.020) |
+| Large_1000Items | chunked | 0.992 [0.948..1.043] (0.984..1.012) | 1.016 [0.921..1.199] (0.991..1.050) | 0.990 [0.971..1.027] (0.988..0.994) | 0.996 [0.952..1.042] (0.979..1.011) |
+
+A/A floor A2/A, concurrent:
+
+| Payload | Request | Workstation | Server | Workstation + collect/batch | Server + collect/batch |
+|---|---|---|---|---|---|
+| Small_1Item | fixed | 1.005 [0.964..1.035] (0.988..1.013) | 1.006 [0.978..1.031] (1.000..1.013) | 0.996 [0.962..1.030] (0.995..1.002) | 1.003 [0.955..1.082] (0.988..1.024) |
+| Small_1Item | chunked | 0.999 [0.984..1.015] (0.996..1.004) | 0.997 [0.975..1.019] (0.994..1.004) | 0.997 [0.965..1.028] (0.997..0.998) | 0.995 [0.926..1.028] (0.918..1.008) |
+| Large_1000Items | fixed | 0.976 [0.943..1.022] (0.962..0.993) | 1.022 [0.956..1.095] (1.012..1.048) | 0.982 [0.942..1.011] (0.958..0.997) | 1.027 [0.912..1.135] (1.024..1.044) |
+| Large_1000Items | chunked | 1.011 [0.947..1.062] (1.000..1.014) | 0.968 [0.879..1.101] (0.949..0.995) | 1.011 [0.968..1.059] (0.996..1.065) | 1.006 [0.959..1.071] (0.997..1.024) |
+
+Findings (B/A is 0.97–1.04 in every cell, no effect of STJ source generation; see the per-directory summaries):
+* **Server GC does not change the conclusion.** C/A sequential Large is 0.65–0.75 and concurrent Large 1.41–1.62 in all four GC settings; Small is 0.92–0.94 sequential and 1.05–1.06 concurrent in all four. Server GC reduces collections by roughly an order of magnitude (Large sequential about 50 gen0 per 1000 requests under workstation GC vs about 3–7 under server GC; concurrent about 21 vs about 5) and raises A's absolute concurrent throughput modestly, for A and C alike.
+* **Without a per-batch collect, Server GC makes the sequential comparison noisy:** C/A Large IQR widens to 0.615..0.960 (chunked) and 0.640..1.096 (fixed), and one seed's median was 1.007 (fixed) / 0.888 (chunked), because a gen2 landing in one host's batch is not paired away; the A/A floor widens too (A2/A Large chunked IQR 0.921..1.199). **The per-batch collect removes that noise** (server C/A Large chunked 0.656 [0.625..0.682], per-seed 0.645–0.665; floor IQR back to ±4–5%) and moves workstation C/A by about 4–6 points in C's favour (Large 0.696→0.655 chunked, 0.715→0.678 fixed; Small 0.927→0.915, 0.941→0.922). So the once-per-round collect used by the earlier paired run understates C's advantage on Large by a few points sequentially; the effect is small relative to the 30% difference.
+* Concurrent ratios are insensitive to the per-batch collect, except server GC with the collect on Large fixed (C/A 1.414 [1.282..1.581] vs 1.584 for server GC without the collect; per-seed 1.382–1.445, the one cell where GC mode moved the concurrent ratio by about 0.1).
+
+## Paired in-process Kestrel A/B/C (earlier run at `d5b92cc`; superseded where it overlaps with the tables above)
+
+Measured at library/generator `d5b92cc` (before `15a850a`, which changed UTF-16 output and request-body growth in the formatters); re-measured at `15a850a` for A/A2/B/C in the GC tables above (workstation, once-per-round collect), which agree: sequential Large C/A 0.70–0.72 vs 0.68–0.70 here, concurrent 1.50–1.58 vs 1.49.
 
 Harness: [PairedKestrel.cs](PairedKestrel.cs) (`dotnet run -c Release -- --paired-kestrel --mode seq|conc --seed N --affinity 0xFF --out results/paired-kestrel`; `--paired-report <dir>` aggregates the CSVs). **One process** hosts four real Kestrel servers on 127.0.0.1 (HTTP/1.1 only, same `EchoController`, `[ApiController]`):
 
@@ -66,12 +149,12 @@ Absolute:
 | Large_1000Items | chunked | 2150 req/s / 1845 req/s / 1770 req/s | 3320 req/s / 2660 req/s / 2545 req/s |
 
 Reading:
-* **A/A floor:** A2/A medians are 0.983–1.008 with IQR about ±2% sequential and ±3–5% concurrent (min..max wider), so differences below about 3% are not distinguishable from no change. The three processes' absolute A latencies differ by up to 1.28x (Large fixed 608–777 µs) while the within-process ratios agree within about 0.04: this is exactly the drift the pairing removes.
+* **A/A floor:** A2/A medians are 0.983–1.008 pooled (per-seed 0.969–1.020) with IQR about ±2% sequential and ±3–5% concurrent (min..max wider), so differences below about 3% are not distinguishable from no change. Across the three processes the absolute A latency differs by up to 1.31x sequential (Large chunked 630.5–826.1 µs, Large fixed 1.28x) and up to 1.64x concurrent (Small fixed 46,010–75,255 req/s), while the per-seed median C/A ranges are 0.016–0.063 sequential (Large chunked 0.657–0.720, Large fixed 0.681–0.724, Small 0.884–0.911) and 0.007–0.085 concurrent (Large chunked 1.463–1.548, Large fixed 1.484–1.498, Small 1.042–1.068): this is the drift the pairing removes, and the residual per-seed spread to expect.
 * **JsonSrcGen (C) vs STJ reflection (A), sequential:** Large 0.68–0.70 (fixed and chunked; faster by about 30%), Small 0.89–0.90 (about 10% faster), consistent across all three seeds and outside the floor. **Concurrent, 64 clients:** Large 1.49x throughput (fixed and chunked), Small 1.05–1.06x (small but above the ±3% floor in all three seeds).
 * **STJ source-gen (B) vs reflection (A):** 0.99–1.00 sequential (no difference); concurrent Small 1.00, Large 0.97–0.98 (at the edge of the floor, if anything slightly lower throughput).
 * Differences from the BDN table below: the paired run shows the Large fixed-length request at 0.70, where BDN's single process reported 0.89 ± 0.21 (no measurable difference; that row was multimodal), and Small fixed at 0.89 vs BDN's 0.91 ± 0.12. The paired numbers supersede the BDN Kestrel ratios for small and medium claims.
 * The 64-client table above (in-process paired, Kestrel/MVC echo) **supersedes** the older load tables below.
-* Limits: client and servers share one process and 8 logical CPUs, loopback only, one machine; the host is shared with other agents (contention notes in the result files); Windows-only (the response Content-Length stall noted below is a Windows observation).
+* Limits: client and servers share one process and 8 logical CPUs, loopback only, one machine; the host is shared with other agents (contention notes in the result files); Windows-only (the response Content-Length stall noted below is a Windows observation, and was not reproduced as a sequential latency penalty in the C_CL run above).
 
 ## Benchmark sessions
 
@@ -79,7 +162,8 @@ Every report states the commit it was produced at. Within one table all rows com
 
 | Report | When (local) | Produced at |
 |---|---|---|
-| **Paired in-process Kestrel A/B/C (sequential + 64 clients, 3 processes each)** | 2026-11-30 11:35–11:46 | `d5b92cc` library/generator + the harness [PairedKestrel.cs](PairedKestrel.cs) as committed in `dac8009` |
+| **Paired design alternatives + GC modes (C_CL, C_HANDREAD, C_VJ; workstation/server GC, per-batch collect; 3 processes each)** | 2026-11-30 12:50–13:40 | `15a850a` library/generator + the extended (uncommitted) [PairedKestrel.cs](PairedKestrel.cs) |
+| Paired in-process Kestrel A/B/C (sequential + 64 clients, 3 processes each) | 2026-11-30 11:35–11:46 | `d5b92cc` library/generator + the harness [PairedKestrel.cs](PairedKestrel.cs) as committed in `dac8009` |
 | Kestrel (36 cases, one invocation of the whole class) | 2026-11-30 07:02–07:20 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (final PR head; working-tree generator, clean `bin`/`obj`) |
 | [Windows](results/followup-windows-load.md) and [WSL2](results/followup-linux-load.md) load (24 rows each) | 2026-11-29 10:04–10:22 | `23fc8cc` (older template and converter parsing than the head; superseded by the paired concurrent run) |
 | ShippedFormatterRead (24 cases, one invocation of the whole class) | 2026-11-30 07:20–07:39 (rerun, uncontended) | `d489b80c8323d2490a21c6b742fb77e34a271d5b` (same tree as the Kestrel row) |
@@ -177,6 +261,8 @@ Setups verify behaviour first: every formatter returns the expected value / outp
 
 ## Read: real `JsonSrcGenInputFormatter` (MediumRun, one invocation)
 
+> **BDN cross-process numbers: large effects only.** One process per table, subject to the cross-process drift described under "How to read the numbers"; the in-process paired data above is primary for design decisions.
+
 The body is a `StreamPipeReader` with 4 KB segments (Kestrel's block size), exposed as `Request.BodyReader` and, via `AsStream`, as `Request.Body`; the `InputFormatterContext` has real `ModelMetadata` (`EmptyModelMetadataProvider`) and a `ModelStateDictionary`. The reader is created per invocation for every variant.
 `Hand_StreamToContentLengthPooledBuffer` = hand `TextInputFormatter` reading `Request.Body` into one Content-Length-sized pooled buffer (growing buffer when chunked). STJ = MVC's `SystemTextJsonInputFormatter` (reflection, and with `JsonSerializerContext`). `Shipped_ValidateJson_True/False` = the shipped formatter with `JsonSrcGenFormatterOptions.ValidateJson` explicitly on/off; the unsuffixed `Shipped_JsonSrcGenInputFormatter` uses default options.
 
@@ -240,6 +326,8 @@ Raw: [results/Benchmarks.AspNetCore.ShippedFormatterReadCompleted-report-github.
 
 ## Write: real `JsonSrcGenOutputFormatter` before dropping Content-Length (MediumRun)
 
+> **BDN cross-process numbers: large effects only.** One process per table, subject to the cross-process drift described under "How to read the numbers"; the in-process paired data above is primary for design decisions.
+
 `Response.BodyWriter` is a real `Pipe` (64 KB pause threshold) drained by a reader task; `Response.Body` is a stream over the same writer.
 `Hand_ToArray_BodyWriteAsync` = `ToJsonUtf8().ToArray()` + `Response.Body.WriteAsync` (with Content-Length); `Hand_PipeWrite_NoContentLength` = the prior writer minus the Content-Length header, matching the framing of the current formatter. The whole class (10 cases) was rerun in one MediumRun at `d489b80c8323d2490a21c6b742fb77e34a271d5b`, 2026-11-30 06:38–06:44 (Ratio = row mean / shipped mean with propagated BDN 99.9% error; the report's own Ratio/RatioSD columns are in the raw file).
 
@@ -263,6 +351,8 @@ Raw: [results/Benchmarks.AspNetCore.ShippedFormatterWrite-report-github.md](resu
 * Omitting Content-Length costs nothing in this micro suite (`Hand_PipeWrite_NoContentLength` vs shipped: Small 0.98 ± 0.06, Large 1.04 ± 0.07, no measurable difference), see Kestrel for why it matters.
 
 ## Kestrel: real server end-to-end (MediumRun, one invocation at the final head)
+
+> **BDN cross-process numbers: large effects only.** One process per table, subject to the cross-process drift described under "How to read the numbers"; the in-process paired data above is primary for design decisions.
 
 > Per-process BDN numbers: subject to the cross-process drift described under "How to read the numbers". Only the large effects (Large chunked 0.69/0.71; the hand ToArray/Content-Length controls on Large) are supported by this table; for small and medium ratios use the [paired in-process run](#paired-in-process-kestrel-abc-primary-end-to-end-evidence).
 
@@ -352,6 +442,10 @@ For large responses with fixed-length requests, changing only the response frami
 
 ## B. MVC formatter selection (MediumRun, real MVC types)
 
+> **BDN cross-process numbers: large effects only.** One process per table, subject to the cross-process drift described under "How to read the numbers"; the in-process paired data above is primary for design decisions.
+
+These formatter-selection numbers are cross-process BDN (measured 2026-11-28, not re-measured in-process): only the large effects (about 1.2x or more) are supported.
+
 `SingleFormatter_*` = one formatter handling N types (if-chain or `FrozenDictionary`), `N_GenericFormatters` = N per-type formatters (what a per-type design would register). All candidates now register the same 3 media types and 2 encodings as the shipped formatter (previous run used 1 and 1, which understated the per-formatter cost). Input uses `CanRead` over MVC's list (as `BodyModelBinder` does); output uses MVC's real `DefaultOutputFormatterSelector`. Ratio baseline = single if-chain formatter.
 
 ### Input
@@ -418,6 +512,10 @@ Raw: [results/Benchmarks.AspNetCore.MvcInputFormatterSelection-report-github.md]
 * So the choice of a single formatter is justified for scalability (many types), not for the 1-type case, where it is a tie.
 
 ## A. Type -> index dispatch (MediumRun)
+
+> **BDN cross-process numbers: large effects only.** One process per table, subject to the cross-process drift described under "How to read the numbers"; the in-process paired data above is primary for design decisions.
+
+These dispatch numbers are cross-process BDN (2026-11-28, one process per N, not re-measured in-process): only large effects are supported; the few-ns if-chain vs `FrozenDictionary` differences at small N are below that limit.
 
 Baseline = if-chain of `t == typeof(X)`. "PerTypeFormatterScan" = a list of N objects with virtual `CanRead(Type)`, scanned linearly like MVC. Sub-nanosecond values are at the measurement floor (JIT constant-folds the first comparison).
 
@@ -573,8 +671,8 @@ Raw: [results/Benchmarks.AspNetCore.TypeDispatchN64-report-github.md](results/Be
 
 **What ships:** one generated `JsonSrcGenInputFormatter` and one `JsonSrcGenOutputFormatter` (3 media types, UTF-8 and UTF-16), dispatching through a generated `GetTypeIndex` to the converter. The input formatter reads the `PipeReader` (zero-copy when the body is one segment, otherwise a pooled buffer sized from Content-Length, 16 KB when unknown). The output formatter writes the converter's UTF-8 span straight into `Response.BodyWriter` without setting `Content-Length`. Like System.Text.Json, it leaves framing to the server (chunked responses on Kestrel HTTP/1.1).
 
-1. **Read strategy: keep.** In the Read report at the final head (`d489b80`, uncontended rerun), against explicit `ValidateJson=false` (same path as the default), hand stream / shipped is 1.04 ± 0.02 / 0.91 ± 0.02 / 0.97 ± 0.03 / 0.96 ± 0.02 (Small no CL, Small CL, Large no CL, Large CL): the hand variant is 3-9% faster in three of the four groups (about 7 µs on Large, about 70 ns on Small with Content-Length) and 4% slower on Small without Content-Length (about 31 ns). Those are small absolute differences that do not change the choice; the default-options row now agrees with `ValidateJson=false` (false/default 1.02 / 0.98 / 1.02 / 0.99).
-2. **Write strategy: keep the pipe write and leave the response length unset.** The historical writer micro suite showed why the pipe write is preferable to `ToArray` + `Body.WriteAsync`: it avoided a 116 KB LOH copy on large responses and tied on small ones. On Windows loopback, setting the response `Content-Length` caused long stalls for large responses with a fixed-length request; omitting it showed no measurable cost for small responses in the original run. The current formatter matches the no-header control on large bodies in the final-head Kestrel run (`JsonSrcGen_Shipped` vs `Shipped_Read_PipeWrite_NoContentLength`: 1.396 vs 1.324 ms fixed-length and 0.960 vs 0.923 ms chunked; the with-header control took 2.665 ms and 1.447 ms). Keep framing server-owned for all sizes; no cutoff has been measured.
+1. **Read strategy: keep.** Primary (in-process paired, end to end): the hand `Request.Body` reader vs the shipped reader is 1.001–1.005 sequential in all four configurations (no measurable difference). BDN, large effects only: in the Read report at the final head (`d489b80`, uncontended rerun), against explicit `ValidateJson=false` (same path as the default), hand stream / shipped is 1.04 ± 0.02 / 0.91 ± 0.02 / 0.97 ± 0.03 / 0.96 ± 0.02 (Small no CL, Small CL, Large no CL, Large CL): the hand variant is 3-9% faster in three of the four groups (about 7 µs on Large, about 70 ns on Small with Content-Length) and 4% slower on Small without Content-Length (about 31 ns). Those are small absolute differences that do not change the choice; the default-options row now agrees with `ValidateJson=false` (false/default 1.02 / 0.98 / 1.02 / 0.99).
+2. **Write strategy: keep the pipe write and leave the response length unset.** Primary (in-process paired): setting the response Content-Length is at most 1.5–3.5% faster sequentially on Large and about 11% slower in throughput with 64 clients (C_CL/C 0.887–0.889); no difference on Small. Older BDN/probe evidence follows. The historical writer micro suite showed why the pipe write is preferable to `ToArray` + `Body.WriteAsync`: it avoided a 116 KB LOH copy on large responses and tied on small ones. On Windows loopback, setting the response `Content-Length` caused long stalls for large responses with a fixed-length request; omitting it showed no measurable cost for small responses in the original run. The current formatter matches the no-header control on large bodies in the final-head Kestrel run (`JsonSrcGen_Shipped` vs `Shipped_Read_PipeWrite_NoContentLength`: 1.396 vs 1.324 ms fixed-length and 0.960 vs 0.923 ms chunked; the with-header control took 2.665 ms and 1.447 ms). Keep framing server-owned for all sizes; no cutoff has been measured.
 3. **Small payloads on a real server:** compare the Kestrel results with their measured spread; small changes seen in the micro suites need not be visible in a complete HTTP round trip.
 4. **Single formatter vs per-type formatters:** a tie at N=1 or when the type is first (selection ~250 ns input / ~510-580 ns output either way); the single formatter wins by 1.2x at N=8/last and by 1.8x (input) / 2.3x (output) at N=32/last. For dispatch alone, an if-chain/per-type scan is a few ns faster than `FrozenDictionary` for N<=16, the dictionary wins from N~32 up.
 5. **Housekeeping:** superseded suites (hand-written BodyRead, ResponseWrite, TestServer EndToEnd) and their reports were removed; the hand-written candidates remain in [Harness.cs](Harness.cs) only as comparison variants.
