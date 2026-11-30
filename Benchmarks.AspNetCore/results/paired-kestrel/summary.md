@@ -1,0 +1,106 @@
+### Sequential (mean latency per ~50 ms batch; ratio = host / A, <1 means faster than A)
+
+| Payload | Variant | Seed | Host | Median ratio | p25..p75 | min..max | A median |
+|---|---|---|---|---|---|---|---|
+| Large_1000Items | chunked | 1 | C/A | 0.681 | 0.662..0.690 | 0.626..0.805 | 0.6619 ms |
+| Large_1000Items | chunked | 1 | B/A | 0.994 | 0.979..1.009 | 0.937..1.091 | 0.6619 ms |
+| Large_1000Items | chunked | 1 | A2/A | 0.999 | 0.987..1.014 | 0.951..1.138 | 0.6619 ms |
+| Large_1000Items | chunked | 2 | C/A | 0.720 | 0.700..0.728 | 0.660..0.768 | 0.8261 ms |
+| Large_1000Items | chunked | 2 | B/A | 0.994 | 0.981..1.007 | 0.911..1.079 | 0.8261 ms |
+| Large_1000Items | chunked | 2 | A2/A | 1.000 | 0.976..1.022 | 0.932..1.141 | 0.8261 ms |
+| Large_1000Items | chunked | 3 | C/A | 0.657 | 0.651..0.664 | 0.606..0.688 | 0.6305 ms |
+| Large_1000Items | chunked | 3 | B/A | 0.995 | 0.987..1.007 | 0.940..1.055 | 0.6305 ms |
+| Large_1000Items | chunked | 3 | A2/A | 1.002 | 0.984..1.011 | 0.948..1.092 | 0.6305 ms |
+| Large_1000Items | chunked | all | C/A | 0.682 | 0.658..0.707 | 0.606..0.805 | 0.6699 ms |
+| Large_1000Items | chunked | all | B/A | 0.994 | 0.981..1.007 | 0.911..1.091 | 0.6699 ms |
+| Large_1000Items | chunked | all | A2/A | 1.000 | 0.984..1.018 | 0.932..1.141 | 0.6699 ms |
+| Large_1000Items | fixed | 1 | C/A | 0.681 | 0.671..0.697 | 0.568..0.746 | 0.6228 ms |
+| Large_1000Items | fixed | 1 | B/A | 0.988 | 0.976..1.005 | 0.900..1.101 | 0.6228 ms |
+| Large_1000Items | fixed | 1 | A2/A | 0.995 | 0.985..1.012 | 0.906..1.086 | 0.6228 ms |
+| Large_1000Items | fixed | 2 | C/A | 0.724 | 0.711..0.735 | 0.697..0.768 | 0.7774 ms |
+| Large_1000Items | fixed | 2 | B/A | 0.994 | 0.984..1.002 | 0.952..1.125 | 0.7774 ms |
+| Large_1000Items | fixed | 2 | A2/A | 0.999 | 0.984..1.008 | 0.939..1.044 | 0.7774 ms |
+| Large_1000Items | fixed | 3 | C/A | 0.691 | 0.677..0.709 | 0.662..0.746 | 0.6082 ms |
+| Large_1000Items | fixed | 3 | B/A | 1.002 | 0.986..1.012 | 0.940..1.059 | 0.6082 ms |
+| Large_1000Items | fixed | 3 | A2/A | 0.999 | 0.992..1.006 | 0.928..1.055 | 0.6082 ms |
+| Large_1000Items | fixed | all | C/A | 0.701 | 0.680..0.720 | 0.568..0.768 | 0.6279 ms |
+| Large_1000Items | fixed | all | B/A | 0.994 | 0.981..1.010 | 0.900..1.125 | 0.6279 ms |
+| Large_1000Items | fixed | all | A2/A | 0.998 | 0.985..1.008 | 0.906..1.086 | 0.6279 ms |
+| Small_1Item | chunked | 1 | C/A | 0.903 | 0.882..0.923 | 0.774..1.006 | 0.05403 ms |
+| Small_1Item | chunked | 1 | B/A | 0.999 | 0.972..1.024 | 0.822..1.126 | 0.05403 ms |
+| Small_1Item | chunked | 1 | A2/A | 0.991 | 0.972..1.029 | 0.851..1.175 | 0.05403 ms |
+| Small_1Item | chunked | 2 | C/A | 0.911 | 0.887..0.922 | 0.847..0.965 | 0.0668 ms |
+| Small_1Item | chunked | 2 | B/A | 0.992 | 0.976..1.003 | 0.930..1.068 | 0.0668 ms |
+| Small_1Item | chunked | 2 | A2/A | 0.988 | 0.973..1.013 | 0.895..1.053 | 0.0668 ms |
+| Small_1Item | chunked | 3 | C/A | 0.895 | 0.885..0.909 | 0.853..0.958 | 0.05214 ms |
+| Small_1Item | chunked | 3 | B/A | 0.993 | 0.984..1.005 | 0.938..1.070 | 0.05214 ms |
+| Small_1Item | chunked | 3 | A2/A | 1.006 | 0.987..1.017 | 0.958..1.039 | 0.05214 ms |
+| Small_1Item | chunked | all | C/A | 0.903 | 0.884..0.920 | 0.774..1.006 | 0.05413 ms |
+| Small_1Item | chunked | all | B/A | 0.993 | 0.979..1.011 | 0.822..1.126 | 0.05413 ms |
+| Small_1Item | chunked | all | A2/A | 0.997 | 0.976..1.017 | 0.851..1.175 | 0.05413 ms |
+| Small_1Item | fixed | 1 | C/A | 0.900 | 0.870..0.958 | 0.802..1.148 | 0.0512 ms |
+| Small_1Item | fixed | 1 | B/A | 1.001 | 0.980..1.037 | 0.873..1.302 | 0.0512 ms |
+| Small_1Item | fixed | 1 | A2/A | 1.007 | 0.969..1.030 | 0.871..1.356 | 0.0512 ms |
+| Small_1Item | fixed | 2 | C/A | 0.884 | 0.865..0.905 | 0.807..1.048 | 0.05726 ms |
+| Small_1Item | fixed | 2 | B/A | 0.995 | 0.969..1.009 | 0.919..1.219 | 0.05726 ms |
+| Small_1Item | fixed | 2 | A2/A | 0.985 | 0.959..1.005 | 0.873..1.126 | 0.05726 ms |
+| Small_1Item | fixed | 3 | C/A | 0.891 | 0.877..0.919 | 0.714..1.001 | 0.05198 ms |
+| Small_1Item | fixed | 3 | B/A | 0.999 | 0.956..1.032 | 0.905..1.228 | 0.05198 ms |
+| Small_1Item | fixed | 3 | A2/A | 0.994 | 0.971..1.018 | 0.858..1.153 | 0.05198 ms |
+| Small_1Item | fixed | all | C/A | 0.890 | 0.870..0.921 | 0.714..1.148 | 0.0555 ms |
+| Small_1Item | fixed | all | B/A | 0.998 | 0.969..1.027 | 0.873..1.302 | 0.0555 ms |
+| Small_1Item | fixed | all | A2/A | 0.992 | 0.963..1.019 | 0.858..1.356 | 0.0555 ms |
+
+### Concurrent, 64 clients (requests completed per fixed slice; ratio = host / A, >1 means more throughput than A)
+
+| Payload | Variant | Seed | Host | Median ratio | p25..p75 | min..max | A median |
+|---|---|---|---|---|---|---|---|
+| Large_1000Items | chunked | 1 | C/A | 1.548 | 1.421..1.595 | 1.064..1.821 | 2150 req/s |
+| Large_1000Items | chunked | 1 | B/A | 0.951 | 0.912..1.005 | 0.818..1.078 | 2150 req/s |
+| Large_1000Items | chunked | 1 | A2/A | 1.017 | 0.948..1.056 | 0.737..1.163 | 2150 req/s |
+| Large_1000Items | chunked | 2 | C/A | 1.477 | 1.375..1.580 | 0.696..2.178 | 1845 req/s |
+| Large_1000Items | chunked | 2 | B/A | 0.968 | 0.919..1.049 | 0.397..1.593 | 1845 req/s |
+| Large_1000Items | chunked | 2 | A2/A | 0.979 | 0.897..1.031 | 0.684..1.591 | 1845 req/s |
+| Large_1000Items | chunked | 3 | C/A | 1.463 | 1.385..1.531 | 1.037..2.050 | 1770 req/s |
+| Large_1000Items | chunked | 3 | B/A | 0.988 | 0.918..1.031 | 0.659..1.441 | 1770 req/s |
+| Large_1000Items | chunked | 3 | A2/A | 0.969 | 0.914..1.062 | 0.609..1.602 | 1770 req/s |
+| Large_1000Items | chunked | all | C/A | 1.486 | 1.397..1.583 | 0.696..2.178 | 1980 req/s |
+| Large_1000Items | chunked | all | B/A | 0.968 | 0.915..1.025 | 0.397..1.593 | 1980 req/s |
+| Large_1000Items | chunked | all | A2/A | 0.983 | 0.923..1.050 | 0.609..1.602 | 1980 req/s |
+| Large_1000Items | fixed | 1 | C/A | 1.484 | 1.450..1.560 | 1.268..1.718 | 2750 req/s |
+| Large_1000Items | fixed | 1 | B/A | 0.990 | 0.943..1.013 | 0.877..1.116 | 2750 req/s |
+| Large_1000Items | fixed | 1 | A2/A | 0.987 | 0.970..1.020 | 0.897..1.072 | 2750 req/s |
+| Large_1000Items | fixed | 2 | C/A | 1.485 | 1.445..1.530 | 1.277..1.882 | 2505 req/s |
+| Large_1000Items | fixed | 2 | B/A | 0.973 | 0.947..1.011 | 0.767..1.218 | 2505 req/s |
+| Large_1000Items | fixed | 2 | A2/A | 0.994 | 0.953..1.024 | 0.863..1.261 | 2505 req/s |
+| Large_1000Items | fixed | 3 | C/A | 1.498 | 1.412..1.571 | 1.087..1.753 | 2700 req/s |
+| Large_1000Items | fixed | 3 | B/A | 0.977 | 0.902..1.026 | 0.708..1.886 | 2700 req/s |
+| Large_1000Items | fixed | 3 | A2/A | 0.998 | 0.914..1.062 | 0.606..2.026 | 2700 req/s |
+| Large_1000Items | fixed | all | C/A | 1.490 | 1.439..1.560 | 1.087..1.882 | 2655 req/s |
+| Large_1000Items | fixed | all | B/A | 0.977 | 0.938..1.017 | 0.708..1.886 | 2655 req/s |
+| Large_1000Items | fixed | all | A2/A | 0.993 | 0.955..1.036 | 0.606..2.026 | 2655 req/s |
+| Small_1Item | chunked | 1 | C/A | 1.052 | 1.035..1.076 | 0.936..1.141 | 8.568E+04 req/s |
+| Small_1Item | chunked | 1 | B/A | 1.015 | 0.982..1.032 | 0.923..1.087 | 8.568E+04 req/s |
+| Small_1Item | chunked | 1 | A2/A | 1.002 | 0.974..1.028 | 0.901..1.121 | 8.568E+04 req/s |
+| Small_1Item | chunked | 2 | C/A | 1.056 | 1.047..1.070 | 0.908..1.139 | 6.384E+04 req/s |
+| Small_1Item | chunked | 2 | B/A | 0.995 | 0.963..1.014 | 0.855..1.059 | 6.384E+04 req/s |
+| Small_1Item | chunked | 2 | A2/A | 1.000 | 0.981..1.017 | 0.934..1.159 | 6.384E+04 req/s |
+| Small_1Item | chunked | 3 | C/A | 1.049 | 0.999..1.090 | 0.617..1.368 | 5.71E+04 req/s |
+| Small_1Item | chunked | 3 | B/A | 1.005 | 0.954..1.049 | 0.843..1.161 | 5.71E+04 req/s |
+| Small_1Item | chunked | 3 | A2/A | 1.010 | 0.990..1.025 | 0.925..1.190 | 5.71E+04 req/s |
+| Small_1Item | chunked | all | C/A | 1.054 | 1.023..1.076 | 0.617..1.368 | 6.322E+04 req/s |
+| Small_1Item | chunked | all | B/A | 1.003 | 0.964..1.028 | 0.843..1.161 | 6.322E+04 req/s |
+| Small_1Item | chunked | all | A2/A | 1.004 | 0.980..1.026 | 0.901..1.190 | 6.322E+04 req/s |
+| Small_1Item | fixed | 1 | C/A | 1.042 | 1.016..1.060 | 0.933..1.169 | 5.79E+04 req/s |
+| Small_1Item | fixed | 1 | B/A | 1.000 | 0.973..1.016 | 0.876..1.142 | 5.79E+04 req/s |
+| Small_1Item | fixed | 1 | A2/A | 0.989 | 0.973..1.016 | 0.870..1.134 | 5.79E+04 req/s |
+| Small_1Item | fixed | 2 | C/A | 1.056 | 1.029..1.098 | 0.932..1.245 | 7.526E+04 req/s |
+| Small_1Item | fixed | 2 | B/A | 1.002 | 0.969..1.052 | 0.859..1.161 | 7.526E+04 req/s |
+| Small_1Item | fixed | 2 | A2/A | 1.020 | 0.984..1.035 | 0.892..1.163 | 7.526E+04 req/s |
+| Small_1Item | fixed | 3 | C/A | 1.068 | 1.041..1.124 | 0.691..1.821 | 4.601E+04 req/s |
+| Small_1Item | fixed | 3 | B/A | 1.019 | 0.982..1.055 | 0.839..1.644 | 4.601E+04 req/s |
+| Small_1Item | fixed | 3 | A2/A | 1.020 | 0.994..1.081 | 0.881..1.841 | 4.601E+04 req/s |
+| Small_1Item | fixed | all | C/A | 1.056 | 1.024..1.101 | 0.691..1.821 | 5.91E+04 req/s |
+| Small_1Item | fixed | all | B/A | 1.002 | 0.974..1.039 | 0.839..1.644 | 5.91E+04 req/s |
+| Small_1Item | fixed | all | A2/A | 1.008 | 0.979..1.047 | 0.870..1.841 | 5.91E+04 req/s |
+

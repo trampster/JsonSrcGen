@@ -1,0 +1,6 @@
+﻿R1 master (4 GlobalSetup lines): // GuidSerialize variant: master hex table {"A":"02040608-1a1c-1e10-0204-060802345678","B
+R2 branch (4 GlobalSetup lines): // GuidSerialize variant: fixed hex table (branch) {"A":"12141618-1a1c-1e10-1214-161812345678","B
+R3 master (4 GlobalSetup lines): // GuidSerialize variant: master hex table {"A":"02040608-1a1c-1e10-0204-060802345678","B
+R4 branch (4 GlobalSetup lines): // GuidSerialize variant: fixed hex table (branch) {"A":"12141618-1a1c-1e10-1214-161812345678","B
+R5 master (4 GlobalSetup lines): // GuidSerialize variant: master hex table {"A":"02040608-1a1c-1e10-0204-060802345678","B
+R6 branch (4 GlobalSetup lines): // GuidSerialize variant: fixed hex table (branch) {"A":"12141618-1a1c-1e10-1214-161812345678","B

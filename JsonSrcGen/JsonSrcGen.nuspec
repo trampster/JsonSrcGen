@@ -16,6 +16,8 @@
 
   <files>
     <file src="$outputPath$JsonSrcGen.dll" target="analyzers\dotnet\cs" />
+    <file src="build\JsonSrcGen.props" target="build" />
+    <file src="buildTransitive\JsonSrcGen.props" target="buildTransitive" />
     <file src="icon.png" target="\" />
   </files>
 </package>

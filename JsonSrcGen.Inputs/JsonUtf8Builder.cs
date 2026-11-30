@@ -27,7 +27,7 @@ namespace JsonSrcGen
         {
             if (_index + (value.Length * 3) > _buffer.Length)
             {
-                ResizeBuffer(value.Length);
+                ResizeBuffer(System.Text.Encoding.UTF8.GetByteCount(value));
             }
 
             _index += System.Text.Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_index));
@@ -39,7 +39,7 @@ namespace JsonSrcGen
         {
             if (_index + (value.Length * 3) > _buffer.Length)
             {
-                ResizeBuffer(value.Length);
+                ResizeBuffer(System.Text.Encoding.UTF8.GetByteCount(value));
             }
 
             _index += System.Text.Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_index));
@@ -682,9 +682,9 @@ namespace JsonSrcGen
 
         public IJsonBuilder Append(float value)
         {
-            if (_index + 19 > _buffer.Length)
+            if (_index + 32 > _buffer.Length)
             {
-                ResizeBuffer(19);
+                ResizeBuffer(32);
             }
 
             Utf8Formatter.TryFormat(value, _buffer.AsSpan(_index), out int bytesWritten);
@@ -694,9 +694,9 @@ namespace JsonSrcGen
 
         public IJsonBuilder Append(double value)
         {
-            if (_index + 19 > _buffer.Length)
+            if (_index + 32 > _buffer.Length)
             {
-                ResizeBuffer(19);
+                ResizeBuffer(32);
             }
             Utf8Formatter.TryFormat(value, _buffer.AsSpan(_index), out int bytesWritten);
             _index += bytesWritten;
@@ -705,9 +705,9 @@ namespace JsonSrcGen
 
         public IJsonBuilder Append(decimal value)
         {
-            if (_index + 30 > _buffer.Length)
+            if (_index + 32 > _buffer.Length)
             {
-                ResizeBuffer(30);
+                ResizeBuffer(32);
             }
             Utf8Formatter.TryFormat(value, _buffer.AsSpan(_index), out int bytesWritten);
             _index += bytesWritten;
@@ -755,7 +755,7 @@ namespace JsonSrcGen
         static readonly byte[] _uperHexLookup = new byte[256]
         {
             Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,Zero,
-            One,One,Zero,One,Zero,One,Zero,One,Zero,One,One,One,One,One,One,One,
+            One,One,One,One,One,One,One,One,One,One,One,One,One,One,One,One,
             Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,Two,
             Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,Three,
             Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,Four,

@@ -22,6 +22,7 @@ namespace JsonSrcGen
         public bool CanBeNull {get;}
         public List<JsonType> GenericArguments {get;}
         public bool IsReferenceType {get;}
+        internal bool IsRefLikeType {get; set;}
         public string NullibleReferenceTypeAnnotation => IsReferenceType ? "?" : "";
         public string FullNameWithNullableAnnotation => $"{FullName}{NullibleReferenceTypeAnnotation}";
     }

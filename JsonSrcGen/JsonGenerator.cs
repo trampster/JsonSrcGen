@@ -38,6 +38,31 @@ namespace JsonSrcGen
     [Generator]
     public class JsonGenerator : ISourceGenerator
     {
+        static readonly DiagnosticDescriptor ConverterGenerationFailed = new DiagnosticDescriptor(
+            "SI0000",
+            "An exception was thrown by the JsonSrcGen generator",
+            "An exception was thrown by the JsonSrcGen generator: '{0}'",
+            "JsonSrcGen",
+            DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        static readonly DiagnosticDescriptor MvcGenerationFailed = new DiagnosticDescriptor(
+            "JSG0001",
+            "JsonSrcGen ASP.NET Core formatter generation failed",
+            "JsonSrcGen skipped ASP.NET Core formatter generation: {0}",
+            "JsonSrcGen",
+            DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
+
+        readonly Func<string> _loadMvcFormatterTemplate;
+
+        public JsonGenerator() : this(AspNetCoreFormatterGenerator.LoadTemplate) { }
+
+        internal JsonGenerator(Func<string> loadMvcFormatterTemplate)
+        {
+            _loadMvcFormatterTemplate = loadMvcFormatterTemplate;
+        }
+
         public void Initialize(GeneratorInitializationContext context)
         {
             context.RegisterForSyntaxNotifications(() => new JsonSyntaxReceiver());
@@ -53,13 +78,7 @@ namespace JsonSrcGen
             {
                 //This is temporary till https://github.com/dotnet/roslyn/issues/46084 is fixed
                 context.ReportDiagnostic(Diagnostic.Create(
-                    new DiagnosticDescriptor(
-                        "SI0000",
-                        "An exception was thrown by the JsonSrcGen generator",
-                        "An exception was thrown by the JsonSrcGen generator: '{0}'",
-                        "JsonSrcGen",
-                        DiagnosticSeverity.Error,
-                        isEnabledByDefault: true),
+                    ConverterGenerationFailed,
                     Location.None,
                     e.ToString() + e.StackTrace));
             }
@@ -139,7 +158,8 @@ namespace JsonSrcGen
         [ThreadStatic]
         static JsonUtf8Builder? Utf8Builder;
 ");
-            var classes = GetJsonClassInfo(receiver.Targets, compilation);
+            var models = GetJsonClassInfo(receiver.Targets, compilation);
+            var classes = models.Select(model => model.Class).ToArray();
 
             var generators = new IJsonGenerator[]
             {
@@ -288,6 +308,27 @@ namespace JsonSrcGen
             }
 
             context.AddSource("JsonConverter", SourceText.From(classBuilder.ToString(), Encoding.UTF8));
+
+            // MVC is optional: its discovery and emission must not prevent the converter from being emitted.
+            try
+            {
+                if (context.AnalyzerConfigOptions.GlobalOptions.TryGetValue("build_property.JsonSrcGenAspNetCore", out var mvcSetting) &&
+                    string.Equals(mvcSetting, "false", StringComparison.OrdinalIgnoreCase)) return;
+                if (!AspNetCoreFormatterGenerator.IsAvailable(compilation)) return;
+
+                foreach (var (model, symbol) in models)
+                {
+                    model.CanFormatMvcRoot = !symbol.IsRefLikeType;
+                    model.CanReadMvcRoot = !model.ReadOnly && (symbol.TypeKind == TypeKind.Struct || AspNetCoreFormatterGenerator.CanConstruct(symbol, compilation));
+                }
+
+                var source = AspNetCoreFormatterGenerator.Generate(compilation, classes, listTypes, arrayTypes, dictionaryTypes, valueTypes, _loadMvcFormatterTemplate);
+                context.AddSource("JsonSrcGenAspNetCore", SourceText.From(source, Encoding.UTF8));
+            }
+            catch (Exception e) when (!(e is OperationCanceledException && context.CancellationToken.IsCancellationRequested))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(MvcGenerationFailed, Location.None, e.Message));
+            }
         }
 
         void LogLine(string line)
@@ -456,9 +497,9 @@ namespace JsonSrcGen
             return arrayTypes;
         }
 
-        IReadOnlyCollection<JsonClass> GetJsonClassInfo(List<TypeDeclarationSyntax> classDeclarations, Compilation compilation)
+        IReadOnlyCollection<(JsonClass Class, INamedTypeSymbol Symbol)> GetJsonClassInfo(List<TypeDeclarationSyntax> classDeclarations, Compilation compilation)
         {
-            var jsonClasses = new List<JsonClass>();
+            var jsonClasses = new List<(JsonClass, INamedTypeSymbol)>();
 
             foreach (var candidateClass in classDeclarations)
             {
@@ -517,7 +558,7 @@ namespace JsonSrcGen
                         jsonProperties.Add(new JsonProperty(jsonPropertyType, jsonPropertyName ?? codePropertyName, codePropertyName, hasOptionalAttribute));
                     }
 
-                    jsonClasses.Add(new JsonClass(jsonClassName, jsonClassNamespace, jsonProperties, ignoreNull, structRef, readOnly));
+                    jsonClasses.Add((new JsonClass(jsonClassName, jsonClassNamespace, jsonProperties, ignoreNull, structRef, readOnly), classSymbol));
                 }
             }
             return jsonClasses;
@@ -635,7 +676,8 @@ namespace JsonSrcGen
                 typeSymbol.Name,
                 FullNamespace(typeSymbol),
                 isCustomType,
-                GetGenericArguments(typeSymbol, semanticModel), canBeNull, typeSymbol.IsReferenceType);
+                GetGenericArguments(typeSymbol, semanticModel), canBeNull, typeSymbol.IsReferenceType)
+                { IsRefLikeType = typeSymbol.IsRefLikeType };
         }
 
         string FullNamespace(ITypeSymbol symbol)

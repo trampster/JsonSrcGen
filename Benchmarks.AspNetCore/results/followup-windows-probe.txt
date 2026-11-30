@@ -1,0 +1,59 @@
+Foreign BDN clear; waited 0 min
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  JsonSrcGen -> C:\repos\JsonSrcGen\JsonSrcGen\bin\Release\netstandard2.0\JsonSrcGen.dll
+  Benchmarks.AspNetCore -> C:\repos\JsonSrcGen\Benchmarks.AspNetCore\bin\Release\net10.0\Benchmarks.AspNetCore.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:01.07
+probe: Small payload, Content-Length request, 2000 sequential requests; Microsoft Windows NT 10.0.26200.0
+[Small_1Item, Chunked=False] request bytes: 110; 9 Kestrel hosts validated
+STJ_Reflection                             p10 0.26 p50 0.30 p90 0.39 p99 0.61 max 9.13 ms
+STJ_SourceGen                              p10 0.28 p50 0.33 p90 0.40 p99 0.67 max 2.75 ms
+JsonSrcGen_Shipped                         p10 0.27 p50 0.32 p90 0.43 p99 0.69 max 1.12 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.26 p50 0.37 p90 0.53 p99 0.85 max 4.20 ms
+Shipped_Read_PipeWrite_NoContentLength     p10 0.28 p50 0.31 p90 0.41 p99 0.69 max 3.20 ms
+Shipped_Read_ToArrayWrite_NoContentLength  p10 0.25 p50 0.29 p90 0.39 p99 0.62 max 2.61 ms
+Hand_Read_Hand_Write                       p10 0.27 p50 0.40 p90 0.47 p99 0.62 max 1.37 ms
+STJ_Reflection                             p10 0.39 p50 0.45 p90 0.56 p99 1.32 max 6.82 ms
+JsonSrcGen_Shipped                         p10 0.30 p50 0.35 p90 0.42 p99 0.62 max 1.60 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.21 p50 0.28 p90 0.34 p99 0.41 max 1.04 ms
+probe: Small payload, chunked request, 2000 sequential requests; Microsoft Windows NT 10.0.26200.0
+[Small_1Item, Chunked=True] request bytes: 110; 9 Kestrel hosts validated
+STJ_Reflection                             p10 0.41 p50 0.48 p90 0.69 p99 1.04 max 13.06 ms
+STJ_SourceGen                              p10 0.33 p50 0.40 p90 0.51 p99 0.72 max 3.66 ms
+JsonSrcGen_Shipped                         p10 0.27 p50 0.34 p90 0.47 p99 0.65 max 3.63 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.20 p50 0.26 p90 0.34 p99 0.49 max 1.04 ms
+Shipped_Read_PipeWrite_NoContentLength     p10 0.25 p50 0.30 p90 0.38 p99 0.55 max 1.30 ms
+Shipped_Read_ToArrayWrite_NoContentLength  p10 0.23 p50 0.31 p90 0.40 p99 0.54 max 1.09 ms
+Hand_Read_Hand_Write                       p10 0.19 p50 0.30 p90 0.37 p99 0.49 max 2.55 ms
+STJ_Reflection                             p10 0.29 p50 0.32 p90 0.38 p99 0.50 max 1.06 ms
+JsonSrcGen_Shipped                         p10 0.21 p50 0.27 p90 0.35 p99 0.45 max 1.16 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.17 p50 0.22 p90 0.31 p99 0.42 max 0.96 ms
+probe: Large payload, Content-Length request, 2000 sequential requests; Microsoft Windows NT 10.0.26200.0
+[Large_1000Items, Chunked=False] request bytes: 115393; 9 Kestrel hosts validated
+STJ_Reflection                             p10 1.41 p50 2.33 p90 7.87 p99 24.69 max 135.46 ms
+STJ_SourceGen                              p10 1.51 p50 1.85 p90 2.90 p99 22.62 max 28.40 ms
+JsonSrcGen_Shipped                         p10 1.00 p50 1.63 p90 10.54 p99 28.16 max 233.30 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.74 p50 1.54 p90 15.23 p99 33.93 max 100.46 ms
+Shipped_Read_PipeWrite_NoContentLength     p10 1.36 p50 1.75 p90 7.73 p99 31.30 max 219.90 ms
+Shipped_Read_ToArrayWrite_NoContentLength  p10 0.45 p50 0.91 p90 1.89 p99 20.59 max 25.83 ms
+Hand_Read_Hand_Write                       p10 0.37 p50 0.46 p90 13.41 p99 28.53 max 39.45 ms
+STJ_Reflection                             p10 0.65 p50 1.33 p90 2.04 p99 17.94 max 26.51 ms
+JsonSrcGen_Shipped                         p10 0.41 p50 0.83 p90 1.70 p99 17.26 max 30.27 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.35 p50 0.41 p90 11.11 p99 26.10 max 40.18 ms
+probe: Large payload, chunked request, 2000 sequential requests; Microsoft Windows NT 10.0.26200.0
+[Large_1000Items, Chunked=True] request bytes: 115393; 9 Kestrel hosts validated
+STJ_Reflection                             p10 1.43 p50 3.31 p90 4.24 p99 6.53 max 24.98 ms
+STJ_SourceGen                              p10 1.29 p50 1.43 p90 1.89 p99 2.76 max 16.25 ms
+JsonSrcGen_Shipped                         p10 0.81 p50 0.90 p90 1.39 p99 2.29 max 11.43 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 0.42 p50 0.48 p90 1.03 p99 18.97 max 26.29 ms
+Shipped_Read_PipeWrite_NoContentLength     p10 0.83 p50 0.90 p90 1.35 p99 2.78 max 17.76 ms
+Shipped_Read_ToArrayWrite_NoContentLength  p10 0.84 p50 0.95 p90 1.49 p99 2.94 max 5.76 ms
+Hand_Read_Hand_Write                       p10 0.41 p50 0.50 p90 1.18 p99 21.33 max 29.55 ms
+STJ_Reflection                             p10 1.49 p50 1.79 p90 2.84 p99 10.80 max 81.28 ms
+JsonSrcGen_Shipped                         p10 1.52 p50 1.85 p90 3.37 p99 10.40 max 199.87 ms
+Shipped_Read_PipeWrite_WithContentLength   p10 1.48 p50 1.76 p90 14.92 p99 30.35 max 226.67 ms

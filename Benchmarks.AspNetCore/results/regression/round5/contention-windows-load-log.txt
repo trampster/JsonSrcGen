@@ -1,0 +1,3 @@
+2026-11-29T10:04:48 START foreign=False waitedMin=0
+2026-11-29T10:13:00 END foreign=False exit=0
+ALLDONE

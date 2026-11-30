@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<JsonSrcGenProjectPath Condition="'$(JsonSrcGenProjectPath)' == ''">..\JsonSrcGen\JsonSrcGen.csproj</JsonSrcGenProjectPath>
+		<IsPackable>false</IsPackable>
+		<Description>Benchmarks backing the ASP.NET Core integration design (type dispatch, MVC formatter selection, shipped formatter read/write, Kestrel end-to-end)</Description>
+	</PropertyGroup>
+
+	<!-- results/ holds benchmark reports and evidence; never compile anything from it (it once held emitted generator copies). -->
+	<ItemGroup>
+		<Compile Remove="results/**" />
+		<None Remove="results/**" />
+		<EmbeddedResource Remove="results/**" />
+		<Content Remove="results/**" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="$(JsonSrcGenProjectPath)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+	<!-- JsonSrcGenCoreOnly=true compiles only the converter suites (GuidSerialize), so the project also builds against a generator
+	     without the MVC formatters (for example master, via JsonSrcGenProjectPath). Neither property is an incremental-build input:
+	     delete bin and obj when switching. Both can be set as environment variables so BenchmarkDotNet's rebuild sees them. -->
+	<PropertyGroup Condition="'$(JsonSrcGenCoreOnly)' == 'true'">
+		<DefineConstants>$(DefineConstants);JSONSRCGEN_CORE_ONLY</DefineConstants>
+	</PropertyGroup>
+	<ItemGroup Condition="'$(JsonSrcGenCoreOnly)' == 'true'">
+		<Compile Remove="@(Compile)" />
+		<Compile Include="CoreOnlyProgram.cs;GuidSerializeBenchmarks.cs" />
+	</ItemGroup>
+	<!-- Keep the full build's MVC root set (and so its type dispatch) unchanged. -->
+	<ItemGroup Condition="'$(JsonSrcGenCoreOnly)' != 'true'">
+		<Compile Remove="GuidSerializeBenchmarks.cs" />
+	</ItemGroup>
+
+</Project>

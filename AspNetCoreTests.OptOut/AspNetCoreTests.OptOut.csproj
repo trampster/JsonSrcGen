@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <!-- These warnings come from the pre-existing generated JsonConverter under Nullable=enable, not from the formatter. -->
+    <NoWarn>$(NoWarn);CS8601;CS8619;CS8625</NoWarn>
+    <IsPackable>false</IsPackable>
+    <!-- Opt out of the generated ASP.NET Core MVC formatters. -->
+    <JsonSrcGenAspNetCore>false</JsonSrcGenAspNetCore>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A ProjectReference to the generator does not import the package's build/JsonSrcGen.props, so declare the property ourselves. -->
+    <CompilerVisibleProperty Include="JsonSrcGenAspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.2.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <ProjectReference Include="../JsonSrcGen/JsonSrcGen.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

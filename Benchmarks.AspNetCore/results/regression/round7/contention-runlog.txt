@@ -1,0 +1,101 @@
+RUN 1 pair1 baseline preflight foreign=0 waitedMin=0 cpu%=6 
+RUN 1 baseline start 2026-11-30T03:38:40.9547332-05:00
+RUN 1 foreign@3:39:41 AM: n=0 
+RUN 1 foreign@3:40:42 AM: n=0 
+RUN 1 foreign@3:41:42 AM: n=0 
+RUN 1 foreign@3:42:42 AM: n=0 
+RUN 1 foreign@3:43:43 AM: n=0 
+RUN 1 foreign@3:44:43 AM: n=0 
+RUN 1 foreign@3:45:44 AM: n=0 
+RUN 1 foreign@3:46:44 AM: n=0 
+RUN 1 foreign@3:47:45 AM: n=0 
+RUN 1 foreign@3:48:45 AM: n=0 
+RUN 1 foreign@3:49:45 AM: n=0 
+RUN 1 foreign@3:50:46 AM: n=0 
+RUN 1 foreign@3:51:46 AM: n=0 
+RUN 1 foreign@3:52:47 AM: n=0 
+RUN 1 baseline end exit= 2026-11-30T03:53:07.3218219-05:00 builtdll=
+RUN 2 pair1 pr76f preflight foreign=0 waitedMin=0 cpu%=2 
+RUN 2 pr76f start 2026-11-30T03:53:08.6068871-05:00
+RUN 2 foreign@3:54:09 AM: n=0 
+RUN 2 foreign@3:55:09 AM: n=0 
+RUN 2 foreign@3:56:10 AM: n=0 
+RUN 2 foreign@3:57:10 AM: n=0 
+RUN 2 foreign@3:58:11 AM: n=0 
+RUN 2 foreign@3:59:11 AM: n=0 
+RUN 2 foreign@4:00:12 AM: n=0 
+RUN 2 foreign@4:01:12 AM: n=0 
+RUN 2 foreign@4:02:13 AM: n=0 
+RUN 2 foreign@4:03:13 AM: n=0 
+RUN 2 foreign@4:04:14 AM: n=0 
+RUN 2 foreign@4:05:14 AM: n=0 
+RUN 2 foreign@4:06:15 AM: n=0 
+RUN 2 foreign@4:07:15 AM: n=0 
+RUN 2 pr76f end exit= 2026-11-30T04:07:15.4865549-05:00 builtdll=
+RUN 3 pair2 baseline preflight foreign=0 waitedMin=0 cpu%=6 
+RUN 3 baseline start 2026-11-30T04:07:16.7968463-05:00
+RUN 3 foreign@4:08:17 AM: n=0 
+RUN 3 foreign@4:09:18 AM: n=0 
+RUN 3 foreign@4:10:18 AM: n=0 
+RUN 3 foreign@4:11:19 AM: n=0 
+RUN 3 foreign@4:12:19 AM: n=0 
+RUN 3 foreign@4:13:20 AM: n=0 
+RUN 3 foreign@4:14:20 AM: n=0 
+RUN 3 foreign@4:15:21 AM: n=0 
+RUN 3 foreign@4:16:21 AM: n=0 
+RUN 3 foreign@4:17:22 AM: n=0 
+RUN 3 foreign@4:18:22 AM: n=0 
+RUN 3 foreign@4:19:23 AM: n=0 
+RUN 3 foreign@4:20:23 AM: n=0 
+RUN 3 foreign@4:21:23 AM: n=0 
+RUN 3 baseline end exit= 2026-11-30T04:21:23.7647151-05:00 builtdll=
+RUN 4 pair2 pr76f preflight foreign=0 waitedMin=0 cpu%=3 
+RUN 4 pr76f start 2026-11-30T04:21:25.1813250-05:00
+RUN 4 foreign@4:22:25 AM: n=0 
+RUN 4 foreign@4:23:26 AM: n=0 
+RUN 4 foreign@4:24:26 AM: n=0 
+RUN 4 foreign@4:25:26 AM: n=0 
+RUN 4 foreign@4:26:27 AM: n=0 
+RUN 4 foreign@4:27:27 AM: n=0 
+RUN 4 foreign@4:28:28 AM: n=0 
+RUN 4 foreign@4:29:28 AM: n=0 
+RUN 4 foreign@4:30:29 AM: n=0 
+RUN 4 foreign@4:31:29 AM: n=0 
+RUN 4 foreign@4:32:30 AM: n=0 
+RUN 4 foreign@4:33:31 AM: n=0 
+RUN 4 foreign@4:34:31 AM: n=0 
+RUN 4 pr76f end exit= 2026-11-30T04:34:51.6100948-05:00 builtdll=
+RUN 5 pair3 baseline preflight foreign=0 waitedMin=0 cpu%=10 
+RUN 5 baseline start 2026-11-30T04:34:52.9064507-05:00
+RUN 5 foreign@4:35:53 AM: n=0 
+RUN 5 foreign@4:36:54 AM: n=0 
+RUN 5 foreign@4:37:54 AM: n=0 
+RUN 5 foreign@4:38:55 AM: n=0 
+RUN 5 foreign@4:39:55 AM: n=0 
+RUN 5 foreign@4:40:55 AM: n=0 
+RUN 5 foreign@4:41:56 AM: n=0 
+RUN 5 foreign@4:42:56 AM: n=0 
+RUN 5 foreign@4:43:57 AM: n=0 
+RUN 5 foreign@4:44:57 AM: n=0 
+RUN 5 foreign@4:45:58 AM: n=0 
+RUN 5 foreign@4:46:58 AM: n=0 
+RUN 5 foreign@4:47:58 AM: n=0 
+RUN 5 baseline end exit= 2026-11-30T04:48:38.8600925-05:00 builtdll=
+RUN 6 pair3 pr76f preflight foreign=0 waitedMin=0 cpu%=2 
+RUN 6 pr76f start 2026-11-30T04:48:40.1799430-05:00
+RUN 6 foreign@4:49:40 AM: n=0 
+RUN 6 foreign@4:50:41 AM: n=0 
+RUN 6 foreign@4:51:41 AM: n=0 
+RUN 6 foreign@4:52:42 AM: n=0 
+RUN 6 foreign@4:53:42 AM: n=0 
+RUN 6 foreign@4:54:43 AM: n=0 
+RUN 6 foreign@4:55:43 AM: n=0 
+RUN 6 foreign@4:56:44 AM: n=0 
+RUN 6 foreign@4:57:44 AM: n=0 
+RUN 6 foreign@4:58:44 AM: n=0 
+RUN 6 foreign@4:59:45 AM: n=0 
+RUN 6 foreign@5:00:45 AM: n=0 
+RUN 6 foreign@5:01:46 AM: n=0 
+RUN 6 foreign@5:02:46 AM: n=0 
+RUN 6 pr76f end exit= 2026-11-30T05:02:46.5888495-05:00 builtdll=
+ALLDONE
