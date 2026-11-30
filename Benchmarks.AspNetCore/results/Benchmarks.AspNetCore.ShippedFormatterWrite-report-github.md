@@ -12,14 +12,14 @@ WarmupCount=10
 ```
 | Method                            | Payload         | Mean       | Error      | StdDev     | Ratio | RatioSD | Gen0    | Gen1    | Gen2    | Allocated | Alloc Ratio |
 |---------------------------------- |---------------- |-----------:|-----------:|-----------:|------:|--------:|--------:|--------:|--------:|----------:|------------:|
-| **Shipped_JsonSrcGenOutputFormatter** | **Small_1Item**     |   **1.640 μs** |  **0.0581 μs** |  **0.0852 μs** |  **1.00** |    **0.07** |       **-** |       **-** |       **-** |         **-** |          **NA** |
-| Hand_ToArray_BodyWriteAsync       | Small_1Item     |   1.607 μs |  0.0318 μs |  0.0477 μs |  0.98 |    0.05 |  0.0095 |       - |       - |     136 B |          NA |
-| Hand_PipeWrite_NoContentLength    | Small_1Item     |   1.642 μs |  0.0199 μs |  0.0285 μs |  1.00 |    0.05 |       - |       - |       - |         - |          NA |
-| STJ_OutputFormatter_Reflection    | Small_1Item     |   2.022 μs |  0.0419 μs |  0.0627 μs |  1.24 |    0.07 |  0.0076 |       - |       - |     136 B |          NA |
-| STJ_OutputFormatter_SourceGen     | Small_1Item     |   1.958 μs |  0.0451 μs |  0.0675 μs |  1.20 |    0.07 |       - |       - |       - |         - |          NA |
+| **Shipped_JsonSrcGenOutputFormatter** | **Small_1Item**     |   **1.702 μs** |  **0.0770 μs** |  **0.1129 μs** |  **1.00** |    **0.09** |       **-** |       **-** |       **-** |         **-** |          **NA** |
+| Hand_ToArray_BodyWriteAsync       | Small_1Item     |   1.600 μs |  0.0269 μs |  0.0394 μs |  0.94 |    0.06 |  0.0076 |       - |       - |     136 B |          NA |
+| Hand_PipeWrite_NoContentLength    | Small_1Item     |   1.667 μs |  0.0629 μs |  0.0942 μs |  0.98 |    0.08 |       - |       - |       - |         - |          NA |
+| STJ_OutputFormatter_Reflection    | Small_1Item     |   1.992 μs |  0.0283 μs |  0.0423 μs |  1.17 |    0.08 |  0.0076 |       - |       - |     136 B |          NA |
+| STJ_OutputFormatter_SourceGen     | Small_1Item     |   1.934 μs |  0.0506 μs |  0.0757 μs |  1.14 |    0.08 |       - |       - |       - |         - |          NA |
 |                                   |                 |            |            |            |       |         |         |         |         |           |             |
-| **Shipped_JsonSrcGenOutputFormatter** | **Large_1000Items** | **245.302 μs** | **12.2970 μs** | **18.4056 μs** |  **1.01** |    **0.11** |       **-** |       **-** |       **-** |     **160 B** |        **1.00** |
-| Hand_ToArray_BodyWriteAsync       | Large_1000Items | 340.208 μs | 14.0947 μs | 20.6598 μs |  1.39 |    0.13 | 35.6445 | 35.6445 | 35.6445 |  115758 B |      723.49 |
-| Hand_PipeWrite_NoContentLength    | Large_1000Items | 256.473 μs | 11.2767 μs | 16.8784 μs |  1.05 |    0.10 |       - |       - |       - |     123 B |        0.77 |
-| STJ_OutputFormatter_Reflection    | Large_1000Items | 332.884 μs | 19.1771 μs | 28.1096 μs |  1.36 |    0.15 |       - |       - |       - |     490 B |        3.06 |
-| STJ_OutputFormatter_SourceGen     | Large_1000Items | 337.752 μs |  7.0168 μs | 10.0633 μs |  1.38 |    0.11 |       - |       - |       - |     452 B |        2.83 |
+| **Shipped_JsonSrcGenOutputFormatter** | **Large_1000Items** | **240.016 μs** | **11.3159 μs** | **16.9371 μs** |  **1.00** |    **0.10** |       **-** |       **-** |       **-** |     **120 B** |        **1.00** |
+| Hand_ToArray_BodyWriteAsync       | Large_1000Items | 325.413 μs | 13.5308 μs | 20.2522 μs |  1.36 |    0.13 | 35.6445 | 35.6445 | 35.6445 |  115759 B |      964.66 |
+| Hand_PipeWrite_NoContentLength    | Large_1000Items | 249.801 μs | 10.8316 μs | 16.2122 μs |  1.05 |    0.10 |       - |       - |       - |     120 B |        1.00 |
+| STJ_OutputFormatter_Reflection    | Large_1000Items | 314.910 μs | 12.3991 μs | 16.9721 μs |  1.32 |    0.12 |       - |       - |       - |     455 B |        3.79 |
+| STJ_OutputFormatter_SourceGen     | Large_1000Items | 330.072 μs |  9.8096 μs | 14.0686 μs |  1.38 |    0.11 |       - |       - |       - |     508 B |        4.23 |
