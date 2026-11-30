@@ -183,7 +183,8 @@ namespace AspNetCoreTests
         {
             var r = await Post("/api/dict", "{\"k1\":{\"Id\":1,\"full_name\":\"a\"},\"k2\":{\"Id\":2,\"full_name\":\"b\"}}");
             AssertOk(r);
-            Assert.That(r.Json().GetProperty("k2").GetProperty("full_name").GetString(), Is.EqualTo("b"));
+            // Read by JsonSrcGen ("full_name"); written by System.Text.Json ("name"), because dictionary roots are input-only.
+            Assert.That(r.Json().GetProperty("k2").GetProperty("name").GetString(), Is.EqualTo("b"));
         }
 
         [Test]
@@ -593,11 +594,13 @@ namespace AspNetCoreTests
         // ---- abstract / ctor-less / derived types ----
 
         [Test]
-        public async Task AbstractType_IsWritten_WithJsonName()
+        public async Task AbstractType_WithUnregisteredRuntimeType_FallsThroughToSystemTextJson()
         {
+            // The runtime type (Square) is not a root, so it is not written as its declared abstract base.
             var r = await Send(HttpMethod.Get, "/api/abstract");
             AssertOk(r);
-            Assert.That(r.Json().GetProperty("shape_sides").GetInt32(), Is.EqualTo(4));
+            Assert.That(r.Json().GetProperty("sides").GetInt32(), Is.EqualTo(4));
+            Assert.That(r.Json().TryGetProperty("shape_sides", out _), Is.False);
         }
 
         [Test]
@@ -644,6 +647,33 @@ namespace AspNetCoreTests
             var r = await Send(HttpMethod.Get, "/api/animal");
             AssertOk(r);
             Assert.That(r.Json().GetProperty("dog_breed").GetString(), Is.EqualTo("lab"));
+        }
+
+        [TestCase("/api/unregistered-derived")]
+        [TestCase("/api/unregistered-derived-object-result")]
+        public async Task UnregisteredDerivedType_FallsThroughToSystemTextJson(string url)
+        {
+            var r = await Send(HttpMethod.Get, url);
+            AssertOk(r);
+            Assert.That(r.Response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+            // System.Text.Json writes the runtime type's own property, camelCase and without [JsonName]; JsonSrcGen would
+            // have written only the declared base as {"animal_name":"tom"}.
+            Assert.That(r.Json().GetProperty("lives").GetInt32(), Is.EqualTo(9));
+            Assert.That(r.Json().GetProperty("name").GetString(), Is.EqualTo("tom"));
+            Assert.That(r.Json().TryGetProperty("animal_name", out _), Is.False);
+        }
+
+        [Test]
+        public void OutputFormatter_RuntimeType_DecidesWhenItDiffersFromDeclaredType()
+        {
+            var formatter = Formatter<JsonSrcGenOutputFormatter>(o => o.OutputFormatters);
+            Assert.That(CanWrite(formatter, typeof(Animal), new Animal()), Is.True);
+            Assert.That(CanWrite(formatter, typeof(Animal), new Dog()), Is.True, "registered derived type");
+            Assert.That(CanWrite(formatter, typeof(Animal), new Cat()), Is.False, "unregistered derived type");
+            Assert.That(CanWrite(formatter, typeof(object), new Cat()), Is.False);
+            Assert.That(CanWrite(formatter, typeof(object), new Dog()), Is.True);
+            Assert.That(CanWrite(formatter, typeof(int?), 5), Is.True, "a boxed Nullable<T> has runtime type T");
+            Assert.That(CanWrite(formatter, typeof(PointStruct?), new PointStruct()), Is.True);
         }
 
         // ---- CanRead / CanWrite on real types ----
@@ -698,7 +728,7 @@ namespace AspNetCoreTests
         [TestCase(typeof(PointStruct), true)]
         [TestCase(typeof(Item[]), true)]
         [TestCase(typeof(System.Collections.Generic.List<Item>), true)]
-        [TestCase(typeof(System.Collections.Generic.Dictionary<string, Item>), true)]
+        [TestCase(typeof(System.Collections.Generic.Dictionary<string, Item>), false)] // input-only: unescaped keys
         [TestCase(typeof(Root00), true)]
         [TestCase(typeof(Unknown), false)]
         [TestCase(typeof(RefPoint), false)]

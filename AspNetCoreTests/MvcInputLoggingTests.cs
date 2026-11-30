@@ -42,13 +42,15 @@ namespace AspNetCoreTests
             }
         }
 
-        static async Task<(InputFormatterResult Result, Entry Entry)> Read(Type type, string json, bool validateJson = false)
+        static Task<(InputFormatterResult Result, Entry Entry)> Read(Type type, string json, bool validateJson = false) =>
+            Read(type, Encoding.UTF8.GetBytes(json), validateJson);
+
+        static async Task<(InputFormatterResult Result, Entry Entry)> Read(Type type, byte[] body, bool validateJson = false)
         {
             var provider = new CapturingProvider();
             using var services = new ServiceCollection()
                 .AddLogging(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(provider))
                 .BuildServiceProvider();
-            var body = Encoding.UTF8.GetBytes(json);
             var http = new DefaultHttpContext { RequestServices = services };
             using var stream = new MemoryStream(body);
             http.Request.Body = stream;
@@ -87,6 +89,20 @@ namespace AspNetCoreTests
             Assert.That(entry.Message, Does.Contain(type.FullName));
             Assert.That(entry.Message, Does.Not.Contain("SECRET"));
             Assert.That(entry.Exception, Is.Null);
+        }
+
+        // Utf8JsonReader.GetString throws InvalidOperationException for invalid UTF-8 in the char root's pre-check;
+        // that must count as a parse error (Debug, generic 400), not as an application failure (Warning).
+        [TestCase(new byte[] { 0x22, 0xFF, 0x22 })]
+        [TestCase(new byte[] { 0x22, 0xC3, 0x22 })]
+        [TestCase(new byte[] { 0x22, 0xED, 0xA0, 0x80, 0x22 })]
+        public async Task InvalidUtf8_ToCharRoot_IsLoggedAtDebug(byte[] body)
+        {
+            var (result, entry) = await Read(typeof(char), body);
+            Assert.That(result.HasError, Is.True);
+            Assert.That(entry.Level, Is.EqualTo(LogLevel.Debug));
+            Assert.That(entry.Message, Does.Contain("System.FormatException"));
+            Assert.That(entry.Message, Does.Contain(typeof(char).FullName));
         }
 
         [Test]

@@ -60,33 +60,43 @@ namespace JsonSrcGen
             IEnumerable<JsonType> values, Func<string> loadTemplate)
         {
             var models = classes.ToDictionary(c => c.FullName);
-            var cyclic = FindCyclicModels(models);
+            var dependents = FindDependents(models);
+            var cyclic = FindCyclicModels(models, dependents);
             bool ContainsCycle(JsonType type) => ReferencesAny(type, cyclic);
+
+            // The converter's Dictionary writer does not escape keys (pre-existing DictionaryGenerator bug), so a key
+            // containing a quote produces invalid JSON or injects properties. Leave every response that can contain a
+            // Dictionary, directly or through nested models and generic arguments, to the next formatter.
+            var withDictionary = FindModelsReaching(models, dependents, IsDictionary);
+            bool ContainsDictionary(JsonType type) => Flatten(type).Any(t => IsDictionary(t) || withDictionary.Contains(t.FullName));
 
             var roots = new List<Root>();
             foreach (var c in models.Values.Where(c => c.CanFormatMvcRoot && !cyclic.Contains(c.FullName)))
                 roots.Add(new Root("global::" + c.FullName, c.StructRef ? RootKind.Struct : RootKind.Class)
-                { Readable = c.CanReadMvcRoot, NullableAlias = c.StructRef });
+                { Readable = c.CanReadMvcRoot, Writable = !withDictionary.Contains(c.FullName), NullableAlias = c.StructRef });
             foreach (var t in lists.Where(t => !ContainsCycle(t)))
                 roots.Add(new Root($"{Collections}List<global::{t.FullName}>", RootKind.Sequence)
-                { ReadType = $"{Collections}List<global::{t.FullNameWithNullableAnnotation}>" });
+                { ReadType = $"{Collections}List<global::{t.FullNameWithNullableAnnotation}>", Writable = !ContainsDictionary(t) });
             foreach (var t in arrays.Where(t => !ContainsCycle(t)))
                 roots.Add(new Root($"global::{t.FullName}[]", RootKind.Sequence)
-                { ReadType = $"global::{t.FullNameWithNullableAnnotation}[]" });
+                { ReadType = $"global::{t.FullNameWithNullableAnnotation}[]", Writable = !ContainsDictionary(t) });
             foreach (var (k, v) in dictionaries.Where(d => !ContainsCycle(d.Item1) && !ContainsCycle(d.Item2)))
-                roots.Add(new Root($"{Collections}Dictionary<global::{k.FullName}, global::{v.FullName}>", RootKind.Dictionary));
+                roots.Add(new Root($"{Collections}Dictionary<global::{k.FullName}, global::{v.FullName}>", RootKind.Dictionary) { Writable = false });
             foreach (var t in values.Where(t => !t.IsRefLikeType && !models.ContainsKey(t.FullName) && !ContainsCycle(t)))
                 roots.Add(new Root("global::" + t.FullName, RootKind.Scalar)
                 {
                     NullableAlias = !t.CanBeNull,
                     // The converter's ToJson/ToJsonUtf8 for a Guid JsonValue root omits the closing quote
                     // (pre-existing GuidGenerator bug), so leave Guid and Guid? responses to the next formatter.
-                    Writable = t.FullName.TrimEnd('?') != "System.Guid",
+                    Writable = t.FullName.TrimEnd('?') != "System.Guid" && !ContainsDictionary(t),
                 });
+
+            // A root that is neither readable nor writable (an output-only model that contains a Dictionary) is left to
+            // the other formatters entirely and needs no index.
+            roots.RemoveAll(r => !r.Readable && !r.Writable);
 
             // Order: read-only, read-write, write-only. Readable indices are [0, ReadableCount) and writable
             // indices are [WritableStart, Count), so CanReadType and CanWriteType each need a single comparison.
-            // Every root is readable or writable: only scalar roots (always readable) can be output-excluded.
             roots = roots.OrderBy(r => r.Writable).ThenBy(r => !r.Readable).ToList();
             var read = new StringBuilder();
             var write = new StringBuilder();
@@ -134,26 +144,46 @@ namespace JsonSrcGen
 
         static bool ReferencesAny(JsonType type, HashSet<string> models) => Flatten(type).Any(t => models.Contains(t.FullName));
 
+        // The DictionaryGenerator handles every type whose generator id is "Dictionary" (a [Json] class named
+        // Dictionary has a namespace-qualified id). A custom converter registered for that id is treated the same way.
+        static bool IsDictionary(JsonType type) => type.GeneratorId == "Dictionary";
+
+        // Reverse edges of the model reference graph: for each model, the models whose properties reference it
+        // (directly or through generic and array arguments), once per reference.
+        static Dictionary<string, List<string>> FindDependents(Dictionary<string, JsonClass> models)
+        {
+            var dependents = new Dictionary<string, List<string>>();
+            foreach (var name in models.Keys) dependents[name] = new List<string>();
+            foreach (var model in models.Values)
+                foreach (var property in model.Properties)
+                    foreach (var type in Flatten(property.Type))
+                        if (models.ContainsKey(type.FullName)) dependents[type.FullName].Add(model.FullName);
+            return dependents;
+        }
+
+        // Returns the models whose property type graph contains a type matching the predicate, directly or through
+        // other models, in linear time: seed the models that contain a match, then walk the reverse edges.
+        static HashSet<string> FindModelsReaching(Dictionary<string, JsonClass> models, Dictionary<string, List<string>> dependents, Func<JsonType, bool> predicate)
+        {
+            var found = new HashSet<string>(models.Values
+                .Where(m => m.Properties.Any(p => Flatten(p.Type).Any(predicate)))
+                .Select(m => m.FullName));
+            var pending = new Queue<string>(found);
+            while (pending.Count > 0)
+                foreach (var dependent in dependents[pending.Dequeue()])
+                    if (found.Add(dependent)) pending.Enqueue(dependent);
+            return found;
+        }
+
         // Returns the models that lie on, or can reach, a reference cycle, in linear time.
         // Reverse topological pruning (Kahn): repeatedly remove models with no remaining model dependencies
         // and decrement their dependents. Whatever is left cannot be fully ordered, i.e. it reaches a cycle.
-        static HashSet<string> FindCyclicModels(Dictionary<string, JsonClass> models)
+        static HashSet<string> FindCyclicModels(Dictionary<string, JsonClass> models, Dictionary<string, List<string>> dependents)
         {
-            var remaining = new Dictionary<string, int>();                // unresolved dependency edges per model
-            var dependents = new Dictionary<string, List<string>>();     // reverse edges: who references this model
-            foreach (var name in models.Keys) dependents[name] = new List<string>();
-            foreach (var model in models.Values)
-            {
-                int count = 0;
-                foreach (var property in model.Properties)
-                    foreach (var type in Flatten(property.Type))
-                        if (models.ContainsKey(type.FullName))
-                        {
-                            count++; // Duplicate edges are counted on both sides, so they cancel out below.
-                            dependents[type.FullName].Add(model.FullName);
-                        }
-                remaining[model.FullName] = count;
-            }
+            var remaining = models.Keys.ToDictionary(name => name, name => 0); // unresolved dependency edges per model
+            foreach (var edges in dependents.Values)
+                foreach (var dependent in edges)
+                    remaining[dependent]++; // Duplicate edges are counted on both sides, so they cancel out below.
 
             var leaves = new Queue<string>(remaining.Where(p => p.Value == 0).Select(p => p.Key));
             while (leaves.Count > 0)
@@ -186,7 +216,11 @@ namespace JsonSrcGen
                     Line("if (!reader.Read()) throw new global::System.FormatException(\"Expected a JSON value.\");");
                     Line("EnsureEnd(json.Slice((int)reader.BytesConsumed));");
                     Line("if (reader.TokenType == global::System.Text.Json.JsonTokenType.Null && (!modelType.IsValueType || global::System.Nullable.GetUnderlyingType(modelType) != null)) return null;");
-                    Line($"if (!({ScalarPredicate(root.Type)})) throw new global::System.FormatException(\"Expected a JSON value compatible with {root.Type.Substring("global::".Length)}.\");");
+                    // Reader accessors such as GetString throw InvalidOperationException for invalid UTF-8; that is a parse error too.
+                    Line("bool compatible;");
+                    Line($"try {{ compatible = {ScalarPredicate(root.Type)}; }}");
+                    Line("catch (global::System.InvalidOperationException) { compatible = false; }");
+                    Line($"if (!compatible) throw new global::System.FormatException(\"Expected a JSON value compatible with {root.Type.Substring("global::".Length)}.\");");
                 }
                 else
                 {

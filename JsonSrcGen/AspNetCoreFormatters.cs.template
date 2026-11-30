@@ -265,16 +265,29 @@ namespace JsonSrcGen
             SupportedMediaTypes.Add("application/*+json");
         }
 
-        // Writable indices are [WritableStart, Count); output-excluded roots (Guid JsonValue) sort before them.
+        // Writable indices are [WritableStart, Count); output-excluded roots (Guid JsonValue, roots that can contain a Dictionary) sort before them.
         const int WritableStart = /*WritableStart*/;
 
         protected override bool CanWriteType(global::System.Type? type) => global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(type) >= WritableStart;
 
+        // The type to serialize: the runtime type when it differs from the declared type, otherwise the declared type.
+        // A boxed Nullable<T> has runtime type T, which counts as the declared type.
+        static global::System.Type? SerializedType(object? value, global::System.Type? declared)
+        {
+            var runtimeType = value?.GetType();
+            return runtimeType == null || runtimeType == declared || (declared != null && runtimeType == global::System.Nullable.GetUnderlyingType(declared))
+                ? declared : runtimeType;
+        }
+
         public override bool CanWriteResult(global::Microsoft.AspNetCore.Mvc.Formatters.OutputFormatterCanWriteContext context)
         {
+            var runtimeType = SerializedType(context.Object, context.ObjectType);
+            if (runtimeType == null || runtimeType == context.ObjectType) return base.CanWriteResult(context);
+
+            // A runtime type that is not a writable root (for example an unregistered subclass of a registered base) is
+            // left to the next formatter rather than written as the declared type, which would drop its own properties.
+            if (!CanWriteType(runtimeType)) return false;
             if (base.CanWriteResult(context)) return true;
-            var runtimeType = context.Object?.GetType();
-            if (runtimeType == null || runtimeType == context.ObjectType || !CanWriteType(runtimeType)) return false;
 
             // MVC negotiates using ObjectType, which may be an unregistered interface or base class.
             var candidate = new global::JsonSrcGen.JsonSrcGenOutputFormatter.RuntimeTypeContext(context, runtimeType);
@@ -298,9 +311,8 @@ namespace JsonSrcGen
         public override async global::System.Threading.Tasks.Task WriteResponseBodyAsync(global::Microsoft.AspNetCore.Mvc.Formatters.OutputFormatterWriteContext context, global::System.Text.Encoding selectedEncoding)
         {
             var response = context.HttpContext.Response;
-            var runtimeType = context.Object?.GetType();
-            int index = runtimeType != null && runtimeType != context.ObjectType ? global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(runtimeType) : -1;
-            if (index < WritableStart) index = global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(context.ObjectType);
+            // CanWriteResult accepted this type; an index below WritableStart has no write case and throws.
+            int index = global::JsonSrcGen.JsonSrcGenMvcDispatch.GetTypeIndex(SerializedType(context.Object, context.ObjectType));
             global::JsonSrcGen.JsonSrcGenMvcDispatch.Write(response, index, context.Object, selectedEncoding);
             try
             {

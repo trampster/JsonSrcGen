@@ -682,9 +682,9 @@ namespace JsonSrcGen
 
         public IJsonBuilder Append(float value)
         {
-            if (_index + 19 > _buffer.Length)
+            if (_index + 32 > _buffer.Length)
             {
-                ResizeBuffer(19);
+                ResizeBuffer(32);
             }
 
             Utf8Formatter.TryFormat(value, _buffer.AsSpan(_index), out int bytesWritten);
@@ -694,9 +694,9 @@ namespace JsonSrcGen
 
         public IJsonBuilder Append(double value)
         {
-            if (_index + 19 > _buffer.Length)
+            if (_index + 32 > _buffer.Length)
             {
-                ResizeBuffer(19);
+                ResizeBuffer(32);
             }
             Utf8Formatter.TryFormat(value, _buffer.AsSpan(_index), out int bytesWritten);
             _index += bytesWritten;
@@ -705,9 +705,9 @@ namespace JsonSrcGen
 
         public IJsonBuilder Append(decimal value)
         {
-            if (_index + 30 > _buffer.Length)
+            if (_index + 32 > _buffer.Length)
             {
-                ResizeBuffer(30);
+                ResizeBuffer(32);
             }
             Utf8Formatter.TryFormat(value, _buffer.AsSpan(_index), out int bytesWritten);
             _index += bytesWritten;

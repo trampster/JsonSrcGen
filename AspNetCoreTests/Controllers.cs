@@ -149,6 +149,12 @@ namespace AspNetCoreTests
         public string Breed { get; set; } = "";
     }
 
+    // Not [Json] and not a root: responses declared as Animal must fall through to System.Text.Json.
+    public class Cat : Animal
+    {
+        public int Lives { get; set; }
+    }
+
     // Abstract: output only. The JsonName proves the generated writer ran.
     [Json]
     public abstract class AbstractShape
@@ -253,6 +259,12 @@ namespace AspNetCoreTests
 
         // Declared base, runtime derived [Json] type.
         [HttpGet("animal")] public Animal GetAnimal() => new Dog { Name = "rex", Breed = "lab" };
+
+        // Declared base, runtime derived type that is not a JsonSrcGen root.
+        [HttpGet("unregistered-derived")] public ActionResult<Animal> GetUnregisteredDerived() => new Cat { Name = "tom", Lives = 9 };
+
+        [HttpGet("unregistered-derived-object-result")]
+        public ObjectResult GetUnregisteredDerivedObjectResult() => new ObjectResult(new Cat { Name = "tom", Lives = 9 }) { DeclaredType = typeof(Animal) };
 
         [HttpPost("empty-allow")]
         public ContentResult EmptyAllow([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] Item? value) =>

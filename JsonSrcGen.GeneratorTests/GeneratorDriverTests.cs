@@ -47,12 +47,26 @@ namespace JsonSrcGen.GeneratorTests
         [Test]
         public void Formatter_ReadsButDoesNotWriteGuidValueRoot()
         {
-            // The sample's JsonValue(typeof(Guid)) root sorts first and is the only output-excluded root.
             var formatter = _mvc.Sources[GeneratorHarness.FormatterHint];
-            Assert.That(formatter, Does.Contain("const int WritableStart = 1;"));
-            Assert.That(formatter, Does.Contain("if (type == typeof(global::System.Guid)) return 0;"));
             Assert.That(formatter, Does.Not.Contain("(global::System.Guid)obj"), "Guid must have no write case");
             Assert.That(formatter, Does.Contain("Converter.FromJson(default(global::System.Guid), json)"), "Guid must keep its read case");
+        }
+
+        [Test]
+        public void Formatter_ReadsButDoesNotWriteRootsContainingADictionary()
+        {
+            // Output-excluded roots sort first: Person (Dictionary property), List<Person> (through Person),
+            // Dictionary<string, int> and the Guid JsonValue. Address[], Address and Point stay writable.
+            var formatter = _mvc.Sources[GeneratorHarness.FormatterHint];
+            Assert.That(formatter, Does.Contain("const int WritableStart = 4;"));
+            foreach (var type in new[] { "global::Sample.Person", "global::System.Collections.Generic.List<global::Sample.Person>",
+                "global::System.Collections.Generic.Dictionary<global::System.String, global::System.Int32>" })
+            {
+                Assert.That(formatter, Does.Not.Contain("var value = (" + type + ")obj;"), type + " must have no write case");
+                Assert.That(formatter, Does.Contain("typeof(" + type + ")"), type + " must keep its read case");
+            }
+            foreach (var type in new[] { "global::Sample.Address[]", "global::Sample.Address", "global::Sample.Point" })
+                Assert.That(formatter, Does.Contain("var value = (" + type + ")obj;"), type + " must keep its write case");
         }
 
         [Test]

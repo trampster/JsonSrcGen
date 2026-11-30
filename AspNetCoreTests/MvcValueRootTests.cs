@@ -157,6 +157,8 @@ namespace AspNetCoreTests
         [HttpPost("decimal")] public ContentResult PostDecimal([FromBody] decimal value) => Content(value.ToString(CultureInfo.InvariantCulture));
         [HttpPost("nullable-decimal")] public ContentResult PostNullableDecimal([FromBody] decimal? value) => Content(value?.ToString(CultureInfo.InvariantCulture) ?? "null");
 
+        [HttpPost("char")] public ContentResult PostChar([FromBody] char value) => Content(((int)value).ToString(CultureInfo.InvariantCulture));
+
         [HttpPost("int-list")] public List<int> EchoIntList([FromBody] List<int> value) => value;
         [HttpPost("int-dict")] public Dictionary<string, int> EchoIntDict([FromBody] Dictionary<string, int> value) => value;
     }
@@ -357,6 +359,21 @@ namespace AspNetCoreTests
             var (status, body) = await Post(url, json);
             Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
             Assert.That(body, Is.EqualTo(expected));
+        }
+
+        [Test]
+        public async Task CharRoot_InvalidUtf8_Returns400WithGenericError()
+        {
+            using var content = new ByteArrayContent(new byte[] { 0x22, 0xFF, 0x22 });
+            content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
+            using var response = await _client.PostAsync("/api/value-roots/char", content);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), body);
+            Assert.That(body, Does.Contain("The JSON request body is invalid."));
+
+            var (status, ok) = await Post("/api/value-roots/char", "\"A\"");
+            Assert.That(status, Is.EqualTo(HttpStatusCode.OK), ok);
+            Assert.That(ok, Is.EqualTo("65"));
         }
 
         // Known difference: the converter writes non-finite numbers as bare tokens, which are not valid JSON.
